@@ -173,8 +173,8 @@ export function checkDist() {
     if (/prefers-color-scheme/.test(clean)) fail('dist CSS has a prefers-color-scheme rule (light only)')
 
     const TOKEN_RGB = new Set([
-      'f4f6f9', 'ffffff', 'd2dbe6', 'f7f4ee', // pearl, white, sky, shell
-      'dce3ec', 'e8edf3', // the near and the far ridgeline
+      'f4f6f9', 'ffffff', 'd2dbe6', 'f6e7d4', // pearl, white, sky, dawn
+      'cfd8e3', 'dfe6ee', // the near and the far ridgeline
       '1a1e26', '474e5b', '565d6a', // ink, ink 2, ink 3
       '34587c', // steel
       '000000', // only as fully transparent ("transparent" minifies to #0000)

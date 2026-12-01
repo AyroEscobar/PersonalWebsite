@@ -178,14 +178,14 @@ export const WRONG_LINKEDIN_RE = /ayro-escobar/i
 export const LINKEDIN_OK = 'https://www.linkedin.com/in/ayroescobar/'
 
 /*
-  Palette pairs (src/site/site.css :root). Grounds: white, pearl, the near ridgeline, and --sky, the
+  Palette pairs (src/site/site.css :root). Grounds: white, pearl, the near ridgeline, the warm halo, and --sky, the
   darkest thing on the page (the top of the dawn sky at full strength; review 1 moved the floor there
   from #E4E9F0 on purpose). Text can pass over any of them, so every ink holds its floor on all four:
   7 for the name and headings, 4.5 for body, labels and links, 3 for the focus ring.
 */
 export const DERIVED_GROUNDS = () => ({})
 const pair = (fg, bg, min, kind) => ({ fg, bg, min, kind })
-export const CONTRAST_RULES = ['white', 'pearl', 'ridge-near', 'sky'].flatMap((bg) => [
+export const CONTRAST_RULES = ['white', 'pearl', 'ridge-near', 'dawn', 'sky'].flatMap((bg) => [
   pair('ink', bg, 7, 'headings and the name'),
   pair('ink-2', bg, 4.5, 'body and leads'),
   pair('ink-3', bg, 4.5, 'labels and notes'),
