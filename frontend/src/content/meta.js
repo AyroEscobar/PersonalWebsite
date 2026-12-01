@@ -22,7 +22,7 @@ export const HEAD = {
     width: 1200,
     height: 630,
     type: 'image/jpeg',
-    alt: item('meta-og-alt', 'Ayro Escobar, software engineer and co-founder of Esvo Technologies and Viaere, in graphite type on a pale pearl ground with soft white light.', ['identity-name', 'identity-role', 'ven-esvo', 'ven-viaere']),
+    alt: item('meta-og-alt', 'Ayro Escobar, software engineer and co-founder of Esvo Technologies and Viaere, in graphite type on a horizon of faint ridgelines under a pale dawn sky.', ['identity-name', 'identity-role', 'ven-esvo', 'ven-viaere']),
   },
   person: {
     name: 'Ayro Escobar',
@@ -37,14 +37,11 @@ export const HEAD = {
 export const CHROME = {
   markLabel: ui('mark-label', 'Ayro Escobar, home'),
   mainNav: ui('nav-main', 'Main'),
-  pill: ui('nav-pill', 'Get in touch'),
 }
 
+// one line: the year and his name, his closer, the source
 export const FOOTER = {
-  name: item('footer-name', 'Ayro Escobar', ['identity-name']),
   closer: item('footer-closer', 'Onto what’s next.', ['voice-post-closers']),
-  navLabel: ui('footer-nav', 'Footer'),
-  noTracking: ui('footer-no-tracking', 'No cookies, no analytics.'),
   source: ui('footer-source', 'Site source'),
   copyright: item('footer-copyright', '© {year} Ayro Escobar', ['identity-name']),
 }

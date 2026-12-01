@@ -3,10 +3,10 @@
   og. The share image and the touch icon, drawn in the page's own look (v6 Still Air). Run by hand after
   a copy or style change (`npm run og`), then commit public/og.jpg and public/apple-touch-icon.png.
 
-    public/og.jpg               1200 by 630, composed for a 520 px preview (LinkedIn, iMessage): the light
-                                from the page (the hero row of src/lib/field.js, the same CSS), his name
-                                in Albert Sans Light, the hero's two lines under it, the horizon
-                                hairline. A JPEG at quality 90, 60 KB or less.
+    public/og.jpg               1200 by 630, composed for a 520 px preview (LinkedIn, iMessage): the page's
+                                dawn (the hero row of src/lib/field.js, the same CSS) and its two
+                                ridgelines, his name standing on the horizon line, the hero's line under
+                                it. A JPEG at quality 90, 60 KB or less.
     public/apple-touch-icon.png 180 by 180: public/favicon.svg (the graphite A) drawn full bleed.
 
   Rendered headlessly from self-contained pages (the font inlined as a data URL). Needs `npm run tools`
@@ -25,35 +25,40 @@ const W = 1200
 const H = 630
 
 const { HERO } = await import(pathToFileURL(path.join(ROOT, 'src/content/identity.js')))
-const { ROWS, cssPicture } = await import(pathToFileURL(path.join(ROOT, 'src/lib/field.js')))
+const { heroRow, cssPicture, DAWN_X_LANDSCAPE } = await import(pathToFileURL(path.join(ROOT, 'src/lib/field.js')))
+const { FAR, NEAR } = await import(pathToFileURL(path.join(ROOT, 'src/site/ridges.js')))
 const { default: sharp } = await import('../tools/sharp.mjs')
 const font = `data:font/woff2;base64,${readFileSync(path.join(ROOT, 'src/assets/fonts/albert-sans-latin-wght-normal.woff2')).toString('base64')}`
-const { sky, pools } = cssPicture(ROWS[0])
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
-// vmax in the picture is the card's long side, as on a landscape screen
+// the card's horizon line, and the dawn on it (vmax in the picture is the card's long side)
+const LINE = 486
+const { sky, pools } = cssPicture(heroRow(LINE / H, false))
 const vmax = (css) => css.replace(/([\d.]+)vmax/g, (_, n) => `${((+n * W) / 100).toFixed(1)}px`)
+const RH = 96 // the ridgelines' height on the card
+const sub = HERO.sub.lines.join(' ').replace(/\u00a0/g, ' ')
 
 const og = `<!doctype html><html><head><meta charset="utf-8"><style>
 @font-face{font-family:'Albert Sans';font-weight:100 900;src:url(${font}) format('woff2')}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{width:${W}px;height:${H}px;overflow:hidden}
 body{--pearl:#F4F6F9;position:relative;font-family:'Albert Sans',sans-serif;-webkit-font-smoothing:antialiased;background:#F4F6F9}
-/* the light, softened by a few pixels so Chrome's gradient dither does not turn into noise the palette
-   cannot hold (this card is never served as a page, so the page's no-filter rule does not reach it) */
+/* the light, softened by a few pixels so Chrome's gradient dither does not turn into noise (this card is
+   never served as a page, so the page's no-filter rule does not reach it) */
 .sky,.sky::before{position:absolute;inset:-24px}
 .sky{background:${sky};filter:blur(4px)}
 .sky::before{content:"";inset:0;background:${vmax(pools)}}
-main{position:absolute;left:88px;right:88px;bottom:112px;z-index:1}
-h1{font-size:136px;font-weight:300;letter-spacing:-.045em;line-height:.92;color:#1A1E26;margin-left:-.08em;white-space:nowrap}
-p{margin-top:30px;font-size:30px;line-height:1.45;letter-spacing:-.005em;color:#474E5B}
-p span{display:block;white-space:nowrap}
-.hz{position:absolute;left:88px;right:88px;bottom:72px;height:1px;z-index:1;background:linear-gradient(90deg,transparent,rgba(26,30,38,.16) 22%,rgba(26,30,38,.10) 50%,rgba(26,30,38,.16) 78%,transparent)}
-.site{position:absolute;right:88px;bottom:34px;font-size:20px;font-weight:500;letter-spacing:.01em;color:#5F6673;z-index:1}
+svg{position:absolute;top:${LINE - RH}px;left:${Math.round(DAWN_X_LANDSCAPE * W - RH * 12)}px;width:${RH * 24}px;height:${RH}px}
+.rf{fill:#E8EDF3}.rn{fill:#DCE3EC}
+h1{position:absolute;left:88px;bottom:calc(${H - LINE}px - .11em);font-size:150px;font-weight:260;letter-spacing:-.05em;line-height:.92;color:#1A1E26;margin-left:-.08em;white-space:nowrap}
+.hz{position:absolute;left:88px;right:88px;top:${LINE}px;height:1px;background:linear-gradient(90deg,transparent,rgba(26,30,38,.16) 22%,rgba(26,30,38,.10) 50%,rgba(26,30,38,.16) 78%,transparent)}
+p{position:absolute;left:88px;top:${LINE + 26}px;font-size:27px;line-height:1.4;letter-spacing:-.005em;color:#474E5B;white-space:nowrap}
+.site{position:absolute;right:88px;top:${LINE + 31}px;font-size:20px;font-weight:500;letter-spacing:.01em;color:#565D6A}
 </style></head><body>
 <div class="sky"></div>
-<main><h1>${esc(HERO.name.text)}</h1><p>${HERO.sub.lines.map((l) => `<span>${esc(l)}</span>`).join('')}</p></main>
-<div class="hz"></div><div class="site">ayroescobar.com</div>
+<svg viewBox="0 0 4800 200" preserveAspectRatio="xMidYMax meet"><path class="rf" d="${FAR}"/><path class="rn" d="${NEAR}"/></svg>
+<h1>${esc(HERO.name.text)}</h1><div class="hz"></div>
+<p>${esc(sub)}</p><div class="site">ayroescobar.com</div>
 </body></html>`
 
 const icon = `<!doctype html><html><head><meta charset="utf-8"><style>
