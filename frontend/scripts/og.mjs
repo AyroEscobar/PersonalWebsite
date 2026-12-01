@@ -1,119 +1,89 @@
 #!/usr/bin/env node
 /*
-  og. The social card, composed for a 520 px preview (LinkedIn, iMessage), not cropped from the hero:
-  1200x630, the clay of the frieze, his name in Cinzel at 120 px, one line (Founder of Esvo
-  Technologies · UT Dallas), the man and the disk on the ground line at the right (the transparent light
-  poster from `npm run poster`, .build/poster/frieze-light.png, its disk running off the right edge as on
-  a phone), the meander along the bottom edge. No buttons and no body text. Rendered headlessly from one
-  self-contained page (the fonts and the poster inlined), written to public/og.png at 300 KB or less.
-  Run by hand after the poster: `npm run og`.
+  og. The share image and the touch icon, drawn in the page's own look (v6 Still Air). Run by hand after
+  a copy or style change (`npm run og`), then commit public/og.jpg and public/apple-touch-icon.png.
+
+    public/og.jpg               1200 by 630, composed for a 520 px preview (LinkedIn, iMessage): the light
+                                from the page (the hero row of src/lib/field.js, the same CSS), his name
+                                in Albert Sans Light, the hero's two lines under it, the horizon
+                                hairline. A JPEG at quality 90, 60 KB or less.
+    public/apple-touch-icon.png 180 by 180: public/favicon.svg (the graphite A) drawn full bleed.
+
+  Rendered headlessly from self-contained pages (the font inlined as a data URL). Needs `npm run tools`
+  (sharp, for the JPEG and the PNG).
 */
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { launchChrome } from './lib/chrome.mjs'
 import { connect } from './lib/cdp.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const SRC = path.join(ROOT, '.build/poster/frieze-light.png')
-const OUT = path.join(ROOT, 'public/og.png')
-const TMP = path.join(ROOT, '.build/og')
+const OUT = path.join(ROOT, 'public/og.jpg')
+const ICON = path.join(ROOT, 'public/apple-touch-icon.png')
 const W = 1200
-const NAME = 120
 const H = 630
 
-if (!existsSync(SRC)) {
-  console.error('og: .build/poster/frieze-light.png missing. Run `npm run poster` first.')
-  process.exit(1)
-}
-const { ASPECT, FOOT_X, FOOT_Y } = await import(pathToFileURL(path.join(ROOT, 'src/scene/comp.js')))
-const { HERO, OG } = await import(pathToFileURL(path.join(ROOT, 'src/content/identity.js')))
-const font = (f) => `data:font/woff2;base64,${readFileSync(path.join(ROOT, 'src/assets/fonts', f)).toString('base64')}`
-const poster = `data:image/png;base64,${readFileSync(SRC).toString('base64')}`
-const [first, ...rest] = HERO.name.text.split(' ')
+const { HERO } = await import(pathToFileURL(path.join(ROOT, 'src/content/identity.js')))
+const { ROWS, cssPicture } = await import(pathToFileURL(path.join(ROOT, 'src/lib/field.js')))
+const { default: sharp } = await import('../tools/sharp.mjs')
+const font = `data:font/woff2;base64,${readFileSync(path.join(ROOT, 'src/assets/fonts/albert-sans-latin-wght-normal.woff2')).toString('base64')}`
+const { sky, pools } = cssPicture(ROWS[0])
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
-// the room: 486 px tall, bottom on the meander's top edge, the disk's centre (0.75 of the room) on
-// the card's right edge, so the man stands in the right half clear of the name
-const MU = 6
-const MEANDER = MU * 5 + 12
-const roomH = 486
-const roomW = Math.round(roomH * ASPECT)
-const roomLeft = Math.round(W - 0.75 * roomW)
-const roomTop = H - MEANDER - 6 - roomH
-const footX = roomLeft + FOOT_X * roomW
-const footY = roomTop + FOOT_Y * roomH
+// vmax in the picture is the card's long side, as on a landscape screen
+const vmax = (css) => css.replace(/([\d.]+)vmax/g, (_, n) => `${((+n * W) / 100).toFixed(1)}px`)
 
-const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-@font-face { font-family: 'Cinzel'; src: url(${font('cinzel-latin-wght-normal.woff2')}) format('woff2'); font-weight: 400 900; }
-@font-face { font-family: 'EB Garamond'; src: url(${font('eb-garamond-latin-wght-normal.woff2')}) format('woff2'); font-weight: 400 800; }
-* { margin: 0; padding: 0; box-sizing: border-box; }
-html, body { width: ${W}px; height: ${H}px; overflow: hidden; }
-body {
-  position: relative;
-  color: #141110;
-  /* the clay as the site lays it (components.css .frieze and .frieze-sun): the late sun from the upper right
-     with the wheel's broad rings inside it, the clay turning away toward the left and the foot */
-  background:
-    radial-gradient(48% 50% at 70% 34%, color-mix(in srgb, #E09249 72%, transparent) 0%, color-mix(in srgb, #E09249 40%, transparent) 46%, transparent 100%) 50% -189px / 132% 970px no-repeat,
-    linear-gradient(180deg, transparent 52%, color-mix(in srgb, #3A2E26 9%, transparent) 100%),
-    linear-gradient(90deg, color-mix(in srgb, #3A2E26 10%, transparent) 0%, transparent 42%),
-    #C47D45;
-}
-.name { position: absolute; left: 62px; top: 58px; font: 500 ${NAME}px/0.98 'Cinzel', serif; letter-spacing: 0.02em; text-transform: uppercase; }
-.name span { display: block; white-space: nowrap; }
-.name .a::after { content: '\\00B7'; padding-left: 0.12em; }
-.line { position: absolute; left: 68px; top: ${Math.round(58 + 2 * NAME * 0.98 + 24)}px; font: 400 36px/1.2 'EB Garamond', serif; }
-.room { position: absolute; left: ${roomLeft}px; top: ${roomTop}px; width: ${roomW}px; height: ${roomH}px; }
-.room img { width: 100%; height: 100%; display: block; }
-.ground { position: absolute; left: ${footX}px; top: ${footY}px; width: 0; height: 0; }
-.ground::before, .ground::after { content: ''; position: absolute; left: -400vw; width: 800vw; background: #141110; transform-origin: 400vw 0; transform: rotate(-14deg); }
-.ground::before { top: -0.5px; height: 4px; }
-.ground::after { top: ${4 + 0.036 * roomW}px; height: 2px; }
-.meander { position: absolute; left: 0; right: 0; bottom: 0; height: ${MEANDER}px; border-top: 2px solid #141110; border-bottom: 2px solid #141110; padding: 4px 0; background: #C47D45; }
-.meander::before { content: ''; display: block; height: ${MU * 5}px; background: #141110;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 5'%3E%3Cpath d='M0 4.5H.5V.5h4v2h-2v2H6' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/svg%3E") 0 0 / ${MU * 6}px ${MU * 5}px repeat-x; }
+const og = `<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:'Albert Sans';font-weight:100 900;src:url(${font}) format('woff2')}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:${W}px;height:${H}px;overflow:hidden}
+body{--pearl:#F4F6F9;position:relative;font-family:'Albert Sans',sans-serif;-webkit-font-smoothing:antialiased;background:#F4F6F9}
+/* the light, softened by a few pixels so Chrome's gradient dither does not turn into noise the palette
+   cannot hold (this card is never served as a page, so the page's no-filter rule does not reach it) */
+.sky,.sky::before{position:absolute;inset:-24px}
+.sky{background:${sky};filter:blur(4px)}
+.sky::before{content:"";inset:0;background:${vmax(pools)}}
+main{position:absolute;left:88px;right:88px;bottom:112px;z-index:1}
+h1{font-size:136px;font-weight:300;letter-spacing:-.045em;line-height:.92;color:#1A1E26;margin-left:-.04em;white-space:nowrap}
+p{margin-top:30px;font-size:30px;line-height:1.45;letter-spacing:-.005em;color:#474E5B}
+p span{display:block;white-space:nowrap}
+.hz{position:absolute;left:88px;right:88px;bottom:72px;height:1px;z-index:1;background:linear-gradient(90deg,transparent,rgba(26,30,38,.16) 22%,rgba(26,30,38,.10) 50%,rgba(26,30,38,.16) 78%,transparent)}
+.site{position:absolute;right:88px;bottom:34px;font-size:20px;font-weight:500;letter-spacing:.01em;color:#5F6673;z-index:1}
 </style></head><body>
-<h1 class="name"><span class="a">${first}</span><span>${rest.join(' ')}</span></h1>
-<p class="line">${OG.line.text}</p>
-<div class="ground"></div>
-<div class="room"><img src="${poster}" alt=""></div>
-<div class="meander"></div>
+<div class="sky"></div>
+<main><h1>${esc(HERO.name.text)}</h1><p>${HERO.sub.lines.map((l) => `<span>${esc(l)}</span>`).join('')}</p></main>
+<div class="hz"></div><div class="site">ayroescobar.com</div>
 </body></html>`
 
-mkdirSync(TMP, { recursive: true })
-const page0 = path.join(TMP, 'card.html')
-writeFileSync(page0, html)
-const shot = path.join(TMP, 'card.png')
+const icon = `<!doctype html><html><head><meta charset="utf-8"><style>
+*{margin:0;padding:0}html,body{width:180px;height:180px;overflow:hidden;background:#1A1E26}
+svg{display:block;width:180px;height:180px}
+</style></head><body>${readFileSync(path.join(ROOT, 'public/favicon.svg'), 'utf8').replace(/<rect[^>]*\/>/, '<rect width="32" height="32" fill="#1A1E26"/>')}</body></html>`
+
+process.env.SCRATCH_DIR ||= path.join(ROOT, '.build/og')
 const chrome = await launchChrome({ tag: 'og' })
-let code = 0
 try {
   const cdp = await connect(chrome.wsUrl)
-  const page = await cdp.newPage({ width: W, height: H, dpr: 1 })
-  await page.goto(pathToFileURL(page0).href, { settle: 400 })
-  await page.eval('document.fonts.ready.then(() => document.fonts.size)')
-  await page.screenshot(shot)
-  // the name and the line must not touch the man or the disk (the poster's drawn pixels)
-  const r = await page.eval(`(() => { const b = (s) => { const e = document.querySelector(s).getBoundingClientRect(); return [e.left, e.top, e.right, e.bottom].map(Math.round) }; return { name: b('.name span:last-child'), line: b('.line') } })()`)
-  console.log(`og: name ${r.name.join(',')}, line ${r.line.join(',')}, room ${roomLeft},${roomTop} ${roomW}x${roomH}`)
+  const shoot = async (html, w, h) => {
+    const page = await cdp.newPage({ width: w, height: h, dpr: 1 })
+    const file = path.join(process.env.SCRATCH_DIR, `card-${w}.html`)
+    writeFileSync(file, html)
+    await page.goto(pathToFileURL(file).href, { settle: 600 })
+    await page.eval('document.fonts.ready.then(() => true)')
+    const tmp = path.join(process.env.SCRATCH_DIR, `card-${w}.png`)
+    await page.screenshot(tmp)
+    await page.close()
+    return tmp
+  }
+  const card = await shoot(og, W, H)
+  // JPEG at 90 with full chroma: smooth light with no banding, crisp type, about 40 KB (a 256 color PNG
+  // either bands the light into rings or runs past 60 KB)
+  await sharp(card).jpeg({ quality: 90, mozjpeg: true, chromaSubsampling: '4:4:4' }).toFile(OUT)
+  const touch = await shoot(icon, 180, 180)
+  await sharp(touch).png({ compressionLevel: 9 }).toFile(ICON)
   cdp.close()
-} catch (e) {
-  console.error(e.stack || String(e))
-  code = 1
 } finally {
   await chrome.kill()
 }
-if (code) process.exit(code)
-
-const sharp = (await import('../tools/sharp.mjs')).default
-writeFileSync(OUT, await sharp(shot).png({ compressionLevel: 9, effort: 10 }).toBuffer())
-let kb = statSync(OUT).size / 1024
-if (kb > 300) {
-  writeFileSync(OUT, await sharp(shot).png({ palette: true, colors: 256, dither: 0.5, compressionLevel: 9, effort: 10 }).toBuffer())
-  kb = statSync(OUT).size / 1024
-}
-rmSync(page0)
-if (kb > 300) {
-  console.error(`og: og.png is ${kb.toFixed(0)} KB, over 300 KB`)
-  process.exit(1)
-}
-console.log(`og: wrote public/og.png (${kb.toFixed(1)} KB)`)
+console.log(`og: public/og.jpg ${W}x${H}, ${(statSync(OUT).size / 1024).toFixed(1)} KB; public/apple-touch-icon.png 180x180, ${(statSync(ICON).size / 1024).toFixed(1)} KB`)
