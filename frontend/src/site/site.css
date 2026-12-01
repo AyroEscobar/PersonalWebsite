@@ -230,7 +230,7 @@ h2{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.1;
  .h1{grid-row:auto;grid-column:1/8;margin:0 0 -.11em -.08em;font-weight:260;letter-spacing:-.05em}
  /* the two lines and the links lifted so the first line's capitals sit level with the name's, and the
     dawn rises in open sky in this column, below them */
- .hside{grid-row:auto;grid-column:8/13;align-self:start;margin-top:calc(var(--t-name) * .06)}
+ .hside{grid-row:auto;grid-column:8/13;align-self:start;margin:calc(var(--t-name) * .06) 0 0}
  .hside .sub span{display:block}
  .hero .hz,.notes{margin-inline:0}
  .pj{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);row-gap:var(--s-5);padding:var(--s-7) 0 56px}
