@@ -1,26 +1,20 @@
 import { StrictMode } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
-import './styles/index.css'
+import './site/site.css'
 import Root from './Root.jsx'
-import { initClient } from './lib/client.js'
+
+// iOS Safari applies :active only to a page with a touch listener; React's root listeners arrive with
+// hydration, so this passive no-op gives the prerendered page its press feedback from the first paint.
+document.addEventListener('touchstart', () => {}, { passive: true })
 
 const el = document.getElementById('root')
-// Prerendered pages carry data-page. In `vite dev`, /kit is the kit and any other path but / is the 404.
-const devPage = () => (window.location.pathname.replace(/\/$/, '') === '/kit' ? 'kit' : window.location.pathname !== '/' ? '404' : 'home')
-const page = el.dataset.page || (import.meta.env.DEV ? devPage() : 'home')
+// Prerendered pages carry data-page. In `vite dev`, any path but / is the 404.
+const page = el.dataset.page || (import.meta.env.DEV && window.location.pathname !== '/' ? '404' : 'home')
 
-async function start() {
-  // The 404 and the kit are separate chunks, loaded before hydrating so the tree matches.
-  const NotFound = page === '404' ? (await import('./chrome/NotFound.jsx')).default : null
-  const Kit = page === 'kit' ? (await import('./kit/Kit.jsx')).default : null
-  const tree = (
-    <StrictMode>
-      <Root page={page} NotFound={NotFound} Kit={Kit} />
-    </StrictMode>
-  )
-  if (el.hasChildNodes()) hydrateRoot(el, tree)
-  else createRoot(el).render(tree)
-  initClient()
-}
-
-start()
+const tree = (
+  <StrictMode>
+    <Root page={page} />
+  </StrictMode>
+)
+if (el.hasChildNodes()) hydrateRoot(el, tree)
+else createRoot(el).render(tree)
