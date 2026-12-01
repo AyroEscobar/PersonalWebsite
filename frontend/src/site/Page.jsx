@@ -29,7 +29,8 @@ export function Field() {
 }
 
 /** The two ridgelines, each its own SVG (the far one taller), filled with a gradient that fades to
- *  nothing at the horizon line so they dissolve into the valley mist. The stop colors come from site.css. */
+ *  nothing at the horizon line so they dissolve into the valley mist. The stop colors come from site.css,
+ *  which from 760px also holds each crest's tone further down (the middle stop's opacity). */
 function Ridges() {
   return (
     <>
