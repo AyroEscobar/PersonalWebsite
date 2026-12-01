@@ -240,6 +240,11 @@ h2{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.1;
 @media (max-width:359.98px){
  .notes{flex-direction:column;gap:var(--s-1)}
 }
+/* reduced motion: the light does not follow the page, so the dawn stays with the hero and scrolls away
+   with it; the sections below sit on plain pearl, with no sun behind their words */
+@media (prefers-reduced-motion:reduce){
+ .field{position:absolute}
+}
 /* a short window (a phone on its side, or 400% zoom): the nav scrolls away instead of covering a third of it */
 @media (max-height:420px){
  .nav{position:absolute}
