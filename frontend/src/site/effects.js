@@ -116,11 +116,12 @@ function startLight() {
 
   const sections = SECTIONS.map((id) => document.getElementById(id)).filter(Boolean)
   const line = document.querySelector('.hero .hz')
-  const portraitQ = matchMedia('(orientation: portrait)')
+  // the phone layout (under 760px): the line at half the screen, the sun in the middle
+  const phoneQ = matchMedia('(max-width: 759.98px)')
   let anchors = [0]
   // the hero's horizon line, as a fraction of the viewport at the top of the page: the dawn sits on it
   let hy = HORIZON
-  let portrait = portraitQ.matches
+  let phone = phoneQ.matches
   function measure() {
     const y = scrollY
     const vh = innerHeight
@@ -135,7 +136,7 @@ function startLight() {
       for (let i = 1; i < anchors.length; i++) anchors[i] = Math.max(anchors[i], anchors[i - 1])
     }
     if (line) hy = Math.min(1, Math.max(0.3, (line.getBoundingClientRect().top + y) / vh))
-    portrait = portraitQ.matches
+    phone = phoneQ.matches
   }
 
   let W = 0
@@ -164,7 +165,7 @@ function startLight() {
   const row = () => (sections.length > 1 ? rowAt(scrollY + innerHeight / 2, anchors) : 0)
   measure()
   size()
-  const target = () => sectionState(row(), hy, portrait)
+  const target = () => sectionState(row(), hy, phone)
   let state = target()
   let t = 0
   let last = 0
