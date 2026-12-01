@@ -2,15 +2,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  BLOOM, DAWN_X, DAWN_X_PHONE, DRIFT, FALLOFF, HALO, HALO_MAX, HORIZON, HORIZON_PHONE, POOLS, RAMP, RAMP_FROM, RISE, ROWS, SECTIONS, STREAK_A, STREAK_B, SUN, SUN_FALLOFF,
+  BLOOM, DAWN_X, DAWN_X_PHONE, DRIFT, FALLOFF, HALO, HALO_MAX, HORIZON, HORIZON_PHONE, LIGHT_CAP, POOLS, RAMP, RAMP_FROM, RISE, ROWS, SECTIONS, STREAK, SUN, SUN_FALLOFF, SUN_FALLOFF_PHONE, WIDE_BLOOM_AY,
   cssPicture, distance, drift, easeToward, falloff, fieldAt, heroRow, paint, rowAt, sectionState, settle, skyAt,
 } from './field.js'
 
 const css = readFileSync(new URL('../site/site.css', import.meta.url), 'utf8')
 
 test('the still picture is the hero row, on a laptop and on a phone', () => {
-  const land = cssPicture(heroRow(HORIZON, false))
+  const land = cssPicture(heroRow(HORIZON, false), 'var(--dawn-x)', LIGHT_CAP)
   const phone = cssPicture(heroRow(HORIZON_PHONE, true))
+  assert.ok(land.pools.includes('at var(--dawn-x) '), 'the dawn follows --dawn-x on a wider screen')
   assert.ok(css.includes(`overflow:hidden;background:${land.sky}}`), 'the laptop sky in .field')
   assert.ok(css.includes(`.field::before{content:"";position:absolute;inset:0;background:\n  ${land.pools}}`), 'the laptop dawn in .field::before')
   assert.ok(css.includes(` .field{background:${phone.sky}}`), 'the phone sky')
@@ -18,25 +19,29 @@ test('the still picture is the hero row, on a laptop and on a phone', () => {
 })
 
 test('while motion is allowed the still picture is the dawn at time 0, so the canvas fades in without a pop', () => {
-  const land = cssPicture(drift(heroRow(HORIZON, false), 0))
+  const land = cssPicture(drift(heroRow(HORIZON, false), 0), 'var(--dawn-x)', LIGHT_CAP)
   const phone = cssPicture(drift(heroRow(HORIZON_PHONE, true), 0))
   const motion = css.slice(css.indexOf('@media (prefers-reduced-motion:no-preference){'))
   assert.ok(motion.includes(` .field::before{background:\n  ${land.pools}}`), 'the laptop start picture')
   assert.ok(motion.includes(`@media (prefers-reduced-motion:no-preference) and (max-width:759.98px){\n .field::before{background:\n  ${phone.pools}}`), 'the phone start picture')
 })
 
-test('the dawn: a sky still half there at the line, the sun half risen in the saddle, a warm halo, two streaks', () => {
-  const r = heroRow(0.9, false)
-  assert.equal(r.sky, 1)
-  assert.ok(r.low >= 0.5 && r.mid > r.low && r.hy === 0.9, 'the sky is still at least half there on the line, so the light can show')
+test('the dawn: a glowing horizon on a wider screen, a heavier sky on a phone, the sun half risen with a warm halo, one soft streak', () => {
+  const r = heroRow(0.9, false, 0.75)
+  assert.ok(r.sky === 1 && r.mid === 0.5 && r.low === 0.15 && r.hy === 0.9, 'the sky thins to .15 at the line, so the horizon glows')
   const sun = r.pools[SUN]
-  assert.ok(sun.x === DAWN_X && sun.y < 0.9 && sun.y > 0.88 && sun.r <= 0.03 && sun.a === 1, 'a small sun just above the line at the saddle')
-  assert.ok(r.pools[HALO].x === DAWN_X && r.pools[HALO].a === HALO_MAX && r.pools[HALO].r > sun.r, 'a warm halo around it')
+  assert.ok(sun.x === 0.75 && sun.y < 0.9 && sun.y > 0.88 && sun.r <= 0.03 && sun.a === 1, 'a small sun just above the line, in the column it is given')
+  assert.ok(r.pools[HALO].x === 0.75 && r.pools[HALO].a === HALO_MAX && r.pools[HALO].r === 0.08, 'a warm halo around it, .75 at r .08')
+  assert.deepEqual(r.disc, SUN_FALLOFF, 'the wider disc falloff')
   assert.ok(r.pools[0].y < 0.9 && r.pools[0].s <= 0.05, 'the glow lies on and above the line')
-  for (const i of [STREAK_A, STREAK_B]) assert.ok(r.pools[i].y < 0.5 && r.pools[i].s <= 0.05 && r.pools[i].a > 0, 'lit cloud streaks in the upper half')
+  assert.equal(POOLS.length, 5, 'one streak, the second gone')
+  assert.ok(r.pools[STREAK].s === 0.16 && r.pools[STREAK].r === 0.55 && r.pools[STREAK].a === 0.22, 'the streak is soft air')
+  assert.equal(heroRow(0.9).pools[SUN].x, DAWN_X)
   const ph = heroRow(HORIZON_PHONE, true)
-  assert.ok(ph.pools[SUN].x === DAWN_X_PHONE && HORIZON_PHONE === 0.5, 'on a phone the line is at half the screen and the sun centered')
-  assert.deepEqual(SUN_FALLOFF[1], [0.55, 1], 'the sun is a soft disc, flat to .55 of its radius')
+  assert.ok(ph.sky === 1 && ph.mid === 0.82 && ph.low === 0.7, 'the phone keeps its sky')
+  assert.ok(ph.pools[SUN].x === DAWN_X_PHONE && ph.pools[HALO].a === 0.55 && ph.pools[HALO].r === 0.12, 'and its sun')
+  assert.deepEqual(ph.disc, SUN_FALLOFF_PHONE)
+  assert.deepEqual(ph.pools[STREAK], r.pools[STREAK], 'the same streak on the phone')
 })
 
 test('the sky runs through three stops and is flat below the line', () => {
@@ -44,7 +49,7 @@ test('the sky runs through three stops and is flat below the line', () => {
   assert.equal(skyAt(r, 0), r.sky)
   assert.ok(Math.abs(skyAt(r, 0.6 * 0.9) - r.mid) < 1e-12)
   assert.ok(Math.abs(skyAt(r, 0.9) - r.low) < 1e-12)
-  assert.equal(skyAt(r, 0.97), r.low)
+  assert.ok(Math.abs(skyAt(r, 0.97) - r.low) < 1e-12)
 })
 
 test('on load the pool of light rises into place and brightens, then only the drift moves it', () => {
@@ -54,7 +59,8 @@ test('on load the pool of light rises into place and brightens, then only the dr
   assert.ok(Math.abs(start.pools[BLOOM].a - RAMP_FROM * r.pools[BLOOM].a) < 1e-12, 'at RAMP_FROM of its strength')
   assert.ok(Math.abs(start.pools[SUN].y - (r.pools[SUN].y + RISE)) < 1e-12, 'the sun rises with it')
   const later = drift(r, RAMP)
-  const [ax, ay, tx, ty] = DRIFT[BLOOM]
+  const [ax, , tx, ty] = DRIFT[BLOOM]
+  const ay = WIDE_BLOOM_AY // under a wider hero the pool rises and falls less
   assert.ok(Math.abs(later.pools[BLOOM].y - (r.pools[BLOOM].y + ay * Math.sin((2 * Math.PI * RAMP) / ty))) < 1e-9, 'in place by RAMP')
   assert.ok(Math.abs(later.pools[BLOOM].x - (r.pools[BLOOM].x + ax * Math.sin((2 * Math.PI * RAMP) / tx))) < 1e-9)
   assert.ok(Math.abs(later.pools[BLOOM].a - r.pools[BLOOM].a) < 1e-12)
@@ -92,7 +98,7 @@ test('rows interpolate linearly between their neighbours', () => {
   assert.ok(Math.abs(mid.hy - (ROWS[0].hy + ROWS[1].hy) / 2) < 1e-12)
 })
 
-test('every strength stays within 0 to 1 and the halo never exceeds .55, at any row and time', () => {
+test('every strength stays within 0 to 1 and the halo never exceeds .75, at any row and time', () => {
   for (let row = -1; row <= ROWS.length; row += 0.05) {
     for (let t = 0; t < 600; t += 7.3) {
       const f = fieldAt(row, t)
@@ -141,23 +147,52 @@ test('the falloff passes through every stop and is 0 past the edge', () => {
   for (const [o, m] of FALLOFF) assert.ok(Math.abs(falloff(o) - m) < 1e-12, `stop ${o}`)
   assert.equal(falloff(1.5), 0)
   for (let t = 0; t < 1; t += 0.01) assert.ok(falloff(t) >= falloff(t + 0.01) - 1e-12, 'never brightens outward')
-  for (const [o, m] of SUN_FALLOFF) assert.ok(Math.abs(falloff(o, SUN_FALLOFF) - m) < 1e-12, `sun stop ${o}`)
+  for (const stops of [SUN_FALLOFF, SUN_FALLOFF_PHONE]) for (const [o, m] of stops) assert.ok(Math.abs(falloff(o, stops) - m) < 1e-12, `sun stop ${o}`)
 })
 
-test('the painted dawn hits its marks: the disc white, the air around it darker, the ends of the horizon darker still', () => {
+test('the painted dawn hits its marks', () => {
   const lum = (b, i) => 0.2126 * b[i] + 0.7152 * b[i + 1] + 0.0722 * b[i + 2]
-  for (const [W, H, h, phone] of [[1440, 900, 0.924, false], [390, 844, 0.5, true]]) {
-    const f = heroRow(h, phone)
+  // a wider screen (review 3): the disc white, a warm ring, the air 120px above 242 at most, and the rows
+  // climbing from the darkest sky at the top to the glow on the line
+  for (const [W, H, h, x] of [[1440, 900, 0.924, 0.751], [1280, 800, 0.914, 0.772], [1920, 1080, 0.936, 0.688]]) {
+    const f = drift(heroRow(h, false, x), 4)
     const px = paint(f, W, H, new Uint8ClampedArray(W * H * 4))
-    const at = (x, y) => lum(px, (Math.round(y) * W + Math.round(x)) * 4)
+    const at = (X, Y) => (Math.round(Y) * W + Math.round(X)) * 4
     const cx = f.pools[SUN].x * W
     const cy = f.pools[SUN].y * H
-    assert.ok(at(cx, cy) >= 254.5, `${W}: the sun disc is white (${at(cx, cy).toFixed(1)})`)
+    assert.ok(lum(px, at(cx, cy)) >= 254.5, `${W}: the sun disc is white (${lum(px, at(cx, cy)).toFixed(1)})`)
+    let warm = -99
+    let air = 0
+    for (let a = 20; a <= 160; a += 10) {
+      for (let d = 15; d <= 45; d += 5) {
+        const i = at(cx + d * Math.cos((a * Math.PI) / 180), cy - d * Math.sin((a * Math.PI) / 180))
+        warm = Math.max(warm, px[i] - px[i + 2])
+      }
+    }
+    for (let a = 45; a <= 135; a += 5) air = Math.max(air, lum(px, at(cx + 120 * Math.cos((a * Math.PI) / 180), cy - 120 * Math.sin((a * Math.PI) / 180))))
+    assert.ok(warm >= 10, `${W}: a warm ring, blue at least 10 below red (${warm})`)
+    assert.ok(air <= 242, `${W}: the air 120px above the sun is 242 at most (${air.toFixed(1)})`)
+    const row = (k) => {
+      let s = 0
+      for (let X = 0; X < W; X += 8) s += lum(px, at(X, ((k + 0.5) * H * h) / 10))
+      return s / (W / 8)
+    }
+    assert.ok(row(0) <= 222 && row(9) >= 238 && row(9) - row(0) >= 18, `${W}: the sky climbs from ${row(0).toFixed(0)} to ${row(9).toFixed(0)} at the line`)
+  }
+  // a phone (unchanged since review 2): the disc white, the air 60px away 236 at most, the ends of the
+  // horizon 228 at most
+  {
+    const [W, H, h] = [390, 844, 0.5]
+    const f = heroRow(h, true)
+    const px = paint(f, W, H, new Uint8ClampedArray(W * H * 4))
+    const at = (X, Y) => lum(px, (Math.round(Y) * W + Math.round(X)) * 4)
+    const cx = f.pools[SUN].x * W
+    const cy = f.pools[SUN].y * H
+    assert.ok(at(cx, cy) >= 254.5, `phone: the sun disc is white`)
     let ring = 0
     for (let a = 20; a <= 160; a += 5) ring = Math.max(ring, at(cx + 60 * Math.cos((a * Math.PI) / 180), cy - 60 * Math.sin((a * Math.PI) / 180)))
-    assert.ok(ring <= 236, `${W}: the sky 60px from the sun is 236 at most (${ring.toFixed(1)})`)
-    for (const x of [4, W - 5]) assert.ok(at(x, h * H - 3) <= 228, `${W}: the ends of the horizon are 228 at most (${at(x, h * H - 3).toFixed(1)})`)
-    assert.ok(at(4, 2) <= 220, `${W}: the sky is darkest at the top`)
+    assert.ok(ring <= 236, `phone: the sky 60px from the sun is 236 at most (${ring.toFixed(1)})`)
+    for (const X of [4, W - 5]) assert.ok(at(X, h * H - 3) <= 228, `phone: the ends of the horizon are 228 at most`)
   }
   for (let row = 0; row <= ROWS.length - 1; row += 0.5) {
     const all = paint(fieldAt(row, 37), 128, 80, new Uint8ClampedArray(128 * 80 * 4))
@@ -165,22 +200,28 @@ test('the painted dawn hits its marks: the disc white, the air around it darker,
   }
 })
 
-test('the drift you can see: the bloom edge moves 8 to 12 levels in a typical ten seconds', () => {
+test('the drift you can see: on a phone the bloom edge moves 8 to 12 levels in ten seconds; under a wider hero the sky moves 3 to 4.5 in five and 8.5 to 10.5 in 20', () => {
   const lum = (b, i) => 0.2126 * b[i] + 0.7152 * b[i + 1] + 0.0722 * b[i + 2]
-  for (const [W, H, h, phone] of [[128, 80, HORIZON, false], [59, 128, HORIZON_PHONE, true]]) {
-    const state = sectionState(0, h, phone)
+  const spans = (W, H, state, span) => {
     const p99s = []
-    for (let t = 3; t < 600; t += 10) {
+    for (let t = 4; t < 300; t += 7) {
       const a = paint(drift(state, t), W, H, new Uint8ClampedArray(W * H * 4))
-      const b = paint(drift(state, t + 10), W, H, new Uint8ClampedArray(W * H * 4))
+      const b = paint(drift(state, t + span), W, H, new Uint8ClampedArray(W * H * 4))
       const d = []
       for (let i = 0; i < a.length; i += 4) d.push(Math.abs(lum(a, i) - lum(b, i)))
       d.sort((x, y) => x - y)
       p99s.push(d[Math.floor(d.length * 0.99)])
     }
     p99s.sort((x, y) => x - y)
-    const median = p99s[Math.floor(p99s.length / 2)]
-    assert.ok(median >= 8 && median <= 12, `${W} by ${H}: median ${median.toFixed(1)} levels in ten seconds`)
-    assert.ok(p99s.at(-1) <= 22, `${W} by ${H}: never more than 22 levels in ten seconds (${p99s.at(-1).toFixed(1)})`)
+    return { median: p99s[Math.floor(p99s.length / 2)], max: p99s.at(-1) }
   }
+  const phone = spans(59, 128, sectionState(0, HORIZON_PHONE, true), 10)
+  assert.ok(phone.median >= 8 && phone.median <= 12, `phone: median ${phone.median.toFixed(1)} levels in ten seconds`)
+  assert.ok(phone.max <= 22, `phone: never more than 22 levels in ten seconds (${phone.max.toFixed(1)})`)
+  const wide = sectionState(0, 0.924, false, 0.751)
+  const quick = spans(128, 80, wide, 5)
+  const slow = spans(128, 80, wide, 20)
+  assert.ok(quick.median >= 3 && quick.median <= 4.5, `wide: median ${quick.median.toFixed(1)} levels in five seconds`)
+  assert.ok(slow.median >= 8.5 && slow.median <= 10.5, `wide: median ${slow.median.toFixed(1)} levels in 20 seconds`)
+  assert.ok(slow.max <= 22, `wide: never more than 22 levels in 20 seconds (${slow.max.toFixed(1)})`)
 })

@@ -15,18 +15,17 @@
 */
 
 /** @typedef {{ x: number, y: number, r: number, s: number, a: number }} Pool */
-/** @typedef {{ sky: number, mid: number, low: number, hy: number, pools: Pool[] }} Field */
+/** @typedef {{ sky: number, mid: number, low: number, hy: number, disc: number[][], sb: number, pools: Pool[] }} Field */
 
 /** The pools, in the order every row lists them, with their colors as r,g,b. */
-export const POOLS = ['horizon', 'bloom', 'sun', 'streak A', 'streak B', 'halo']
-export const COLORS = ['255,255,255', '255,255,255', '255,255,255', '255,255,255', '255,255,255', '246,231,212']
+export const POOLS = ['horizon', 'bloom', 'sun', 'streak', 'halo']
+export const COLORS = ['255,255,255', '255,255,255', '255,255,255', '255,255,255', '246,231,212']
 export const HORIZON_GLOW = 0
 export const BLOOM = 1
 export const SUN = 2
-export const STREAK_A = 3
-export const STREAK_B = 4
+export const STREAK = 3
 /** The halo's index (the one warm pool, --dawn). */
-export const HALO = 5
+export const HALO = 4
 /** The ground under the sky: --pearl. */
 export const GROUND = '#F4F6F9'
 /** The sky: --sky. */
@@ -34,14 +33,16 @@ export const SKY_COLOR = '210,219,230'
 /** The falloff the pools share, [offset, strength multiplier]. Five stops: a two stop gradient shows a
  *  disc edge, this one has none. */
 export const FALLOFF = [[0, 1], [0.3, 0.74], [0.62, 0.28], [0.85, 0.06], [1, 0]]
-/** The sun's own falloff: a soft disc, flat to .55 of its radius, gone by its edge. */
-export const SUN_FALLOFF = [[0, 1], [0.55, 1], [0.75, 0.45], [1, 0]]
-export const falloffs = (i) => (i === SUN ? SUN_FALLOFF : FALLOFF)
-/** Draw order on the canvas, back to front: the two streaks, the pool of light, the halo, the glow on the
- *  line, then the sun disc on top (the CSS lists them the other way round, top layer first). */
-export const DRAW_ORDER = [3, 4, 1, 5, 0, 2]
+/** The sun's own falloff, a soft disc: on a wider screen flat to half its radius with a short edge, on a
+ *  phone flat to .55 with a longer one. A field carries its own (`disc`). */
+export const SUN_FALLOFF = [[0, 1], [0.5, 1], [0.62, 0.35], [1, 0]]
+export const SUN_FALLOFF_PHONE = [[0, 1], [0.55, 1], [0.75, 0.45], [1, 0]]
+export const falloffs = (i, f) => (i === SUN ? f?.disc ?? SUN_FALLOFF : FALLOFF)
+/** Draw order on the canvas, back to front: the streak, the pool of light, the halo, the glow on the line,
+ *  then the sun disc on top (the CSS lists them the other way round, top layer first). */
+export const DRAW_ORDER = [3, 1, 4, 0, 2]
 /** The halo never rises above this strength: the light is warm, never colored. */
-export const HALO_MAX = 0.55
+export const HALO_MAX = 0.75
 /** Where the still picture puts the horizon line: on a laptop near the bottom, on a phone at half the
  *  screen (the canvas uses the measured line). */
 export const HORIZON = 0.93
@@ -52,23 +53,24 @@ export const DAWN_X_PHONE = 0.5
 export const DAWN_X = 0.55
 
 const P = (x, y, r, s, a) => ({ x, y, r, s, a })
-const F = (sky, mid, low, hy, pools) => ({ sky, mid, low, hy, pools })
+const F = (sky, mid, low, hy, pools, disc = SUN_FALLOFF, sb = 1) => ({ sky, mid, low, hy, disc, sb, pools })
+
+/** The one soft streak of lit air high in the sky, the same on every screen. */
+const streak = () => P(0.3, 0.24, 0.55, 0.16, 0.22)
 
 /** The hero: dawn on the horizon line h. The sun sits .012 above the line, half risen, and the glow on
- *  the line .006 above it, so the light lies on and above the line, not below it. */
-export function heroRow(h = HORIZON, phone = false) {
-  const x = phone ? DAWN_X_PHONE : DAWN_X
-  // a portrait screen's vmax is its height, so the glow and the pool are drawn smaller there to keep the
-  // same size against the width
-  const k = phone ? 0.55 : 1
-  return F(1, 0.82, 0.7, h, [
-    P(x, h - 0.006, 0.3 * k, 0.05, 0.6),
-    P(x, h, 0.42 * k, 0.55, 0.42),
-    P(x, h - 0.012, 0.03, 1, 1),
-    P(0.3, 0.24, 0.38, 0.05, 0.45),
-    P(0.7, 0.36, 0.3, 0.05, 0.35),
-    P(x, h - 0.012, 0.12, 1, 0.55),
-  ])
+ *  the line .006 above it, so the light lies on and above the line, not below it.
+ *  On a wider screen (review 3) the sky thins to .15 at the line, so the horizon glows and the ridges
+ *  stand darker against it, and the sun is carried by a warm halo (.75, r .08) at x, the middle of the
+ *  column beside the name (effects.js measures it; site.css computes the same number as --dawn-x).
+ *  On a phone the sky stays heavier (1, .82, .7) and the sun sits in the middle of the screen. */
+export function heroRow(h = HORIZON, phone = false, x = phone ? DAWN_X_PHONE : DAWN_X) {
+  if (phone) {
+    // a portrait screen's vmax is its height, so the glow and the pool are drawn smaller there to keep
+    // the same size against the width
+    return F(1, 0.82, 0.7, h, [P(x, h - 0.006, 0.165, 0.05, 0.6), P(x, h, 0.231, 0.55, 0.42), P(x, h - 0.012, 0.03, 1, 1), streak(), P(x, h - 0.012, 0.12, 1, 0.55)], SUN_FALLOFF_PHONE, 0)
+  }
+  return F(1, 0.5, 0.15, h, [P(x, h - 0.006, 0.3, 0.05, 0.6), P(x, h, 0.42, 0.55, 0.2), P(x, h - 0.012, 0.03, 1, 1), streak(), P(x, h - 0.012, 0.08, 1, 0.75)])
 }
 
 /** The weather per section, in page order: the hero (#top), what he builds (#work), the background
@@ -76,12 +78,13 @@ export function heroRow(h = HORIZON, phone = false) {
  *  the reading sections stay luminous, the light slides right for the work, left for the background, and
  *  is brightest and faintly warm at the close. */
 export const SECTIONS = ['top', 'work', 'background', 'contact']
-export function rows(h = HORIZON, phone = false) {
+export function rows(h = HORIZON, phone = false, x) {
+  const hero = heroRow(h, phone, x)
   return [
-    heroRow(h, phone),
-    F(0.6, 0.45, 0.15, 1, [P(0.82, 0.9, 0.6, 0.2, 1), P(0.78, 0.82, 0.8, 0.6, 0.95), P(0.82, 0.9, 0.03, 1, 0), P(0.3, 0.22, 0.34, 0.8, 0.5), P(0.7, 0.36, 0.3, 0.3, 0), P(0.82, 0.9, 0.12, 1, 0)]),
-    F(0.55, 0.4, 0.15, 1, [P(0.18, 0.9, 0.6, 0.2, 1), P(0.22, 0.82, 0.8, 0.6, 0.95), P(0.18, 0.9, 0.03, 1, 0), P(0.74, 0.2, 0.34, 0.8, 0.5), P(0.3, 0.4, 0.3, 0.3, 0), P(0.1, 0.92, 0.36, 1, 0.12)]),
-    F(0.45, 0.3, 0.1, 1, [P(0.5, 0.88, 0.7, 0.25, 1), P(0.5, 0.62, 0.95, 0.7, 1), P(0.5, 0.88, 0.03, 1, 0), P(0.5, 0.3, 0.46, 0.85, 0.7), P(0.5, 0.2, 0.3, 0.3, 0), P(0.5, 0.86, 0.3, 1, 0.3)]),
+    hero,
+    F(0.6, 0.45, 0.15, 1, [P(0.82, 0.9, 0.6, 0.2, 1), P(0.78, 0.82, 0.8, 0.6, 0.95), P(0.82, 0.9, 0.03, 1, 0), P(0.3, 0.22, 0.34, 0.8, 0.5), P(0.82, 0.9, 0.12, 1, 0)], hero.disc, 0),
+    F(0.55, 0.4, 0.15, 1, [P(0.18, 0.9, 0.6, 0.2, 1), P(0.22, 0.82, 0.8, 0.6, 0.95), P(0.18, 0.9, 0.03, 1, 0), P(0.74, 0.2, 0.34, 0.8, 0.5), P(0.1, 0.92, 0.36, 1, 0.12)], hero.disc, 0),
+    F(0.45, 0.3, 0.1, 1, [P(0.5, 0.88, 0.7, 0.25, 1), P(0.5, 0.62, 0.95, 0.7, 1), P(0.5, 0.88, 0.03, 1, 0), P(0.5, 0.3, 0.46, 0.85, 0.7), P(0.5, 0.86, 0.3, 1, 0.3)], hero.disc, 0),
   ]
 }
 export const ROWS = rows()
@@ -94,7 +97,6 @@ export const DRIFT = [
   [0.14, 0.22, 67, 89],
   [0.006, 0.003, 71, 97],
   [0.06, 0.04, 113, 149],
-  [0.06, 0.04, 131, 157],
   [0.006, 0.003, 71, 97],
 ]
 /** Every radius breathes over 41 seconds: the pool of light by BLOOM_BREATH, which with its drift moves
@@ -102,6 +104,16 @@ export const DRIFT = [
 export const BREATH = 0.06
 export const BLOOM_BREATH = 0.5
 export const BREATH_PERIOD = 41
+/** Under a wider hero the sky itself breathes: its middle by SKY_BREATH and its foot the other way by
+ *  LOW_BREATH over SKY_PERIOD seconds (thinning first, so the first settled screen is the clearest), so
+ *  the light keeps moving as the review asked (3 to 4 levels in 5 seconds, 9 to 10 in 20) while the air
+ *  right above the sun holds still, and the pool of light rises and falls by only WIDE_BLOOM_AY, so it
+ *  never lifts into the sky above the sun. A field's `sb` scales both (1 for the wider hero; 0 on a phone
+ *  and below the hero, whose drift is as it was). */
+export const SKY_BREATH = -0.24
+export const LOW_BREATH = 0.1
+export const SKY_PERIOD = 43
+export const WIDE_BLOOM_AY = 0.1
 /** The dawn on load: the pool of light, the sun and its halo rise RISE of the viewport into place and the
  *  pool's strength goes from RAMP_FROM of itself to full, over RAMP seconds on the settle curve. */
 export const RAMP = 2.4
@@ -112,7 +124,7 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v))
 // exact at both ends (t 0 is a, t 1 is b), so every row is reached exactly
 const lerp = (a, b, t) => a * (1 - t) + b * t
 const mixPool = (p, q, t) => P(lerp(p.x, q.x, t), lerp(p.y, q.y, t), lerp(p.r, q.r, t), lerp(p.s, q.s, t), lerp(p.a, q.a, t))
-const mix = (f, g, t) => F(lerp(f.sky, g.sky, t), lerp(f.mid, g.mid, t), lerp(f.low, g.low, t), lerp(f.hy, g.hy, t), f.pools.map((p, i) => mixPool(p, g.pools[i], t)))
+const mix = (f, g, t) => F(lerp(f.sky, g.sky, t), lerp(f.mid, g.mid, t), lerp(f.low, g.low, t), lerp(f.hy, g.hy, t), f.pools.map((p, i) => mixPool(p, g.pools[i], t)), f.disc, lerp(f.sb, g.sb, t))
 
 /** --ease-settle, cubic-bezier(.22, 1, .36, 1), at progress x. */
 export function settle(x) {
@@ -144,8 +156,8 @@ export function rowAt(center, anchors) {
 }
 
 /** The section state for a fractional row, interpolated linearly between the two rows around it. */
-export function sectionState(row, h = HORIZON, phone = false) {
-  const all = rows(h, phone)
+export function sectionState(row, h = HORIZON, phone = false, x) {
+  const all = rows(h, phone, x)
   const f = clamp(row, 0, all.length - 1)
   const i = Math.min(Math.floor(f), all.length - 2)
   return mix(all[i], all[i + 1], f - i)
@@ -173,24 +185,28 @@ export function distance(a, b) {
 export function drift(state, t) {
   const wave = Math.sin((2 * Math.PI * t) / BREATH_PERIOD)
   const e = settle(t / RAMP)
+  const sky = state.sb * Math.sin((2 * Math.PI * t) / SKY_PERIOD)
   return F(
     state.sky,
-    state.mid,
-    state.low,
+    clamp(state.mid + SKY_BREATH * sky),
+    clamp(state.low + LOW_BREATH * sky),
     state.hy,
     state.pools.map((p, i) => {
-      const [ax, ay, tx, ty] = DRIFT[i]
+      const [ax, ay0, tx, ty] = DRIFT[i]
+      const ay = i === BLOOM ? lerp(ay0, WIDE_BLOOM_AY, state.sb) : ay0
       const rise = i === BLOOM || i === SUN || i === HALO ? RISE * (1 - e) : 0
       const a = i === BLOOM ? p.a * (RAMP_FROM + (1 - RAMP_FROM) * e) : p.a
       const breath = 1 + (i === BLOOM ? BLOOM_BREATH : BREATH) * wave
       return P(p.x + ax * Math.sin((2 * Math.PI * t) / tx), p.y + rise + ay * Math.sin((2 * Math.PI * t) / ty), p.r * breath, p.s, clamp(a, 0, i === HALO ? HALO_MAX : 1))
     }),
+    state.disc,
+    state.sb,
   )
 }
 
 /** The whole light for a fractional row at time t. */
-export function fieldAt(row, t, h = HORIZON, phone = false) {
-  return drift(sectionState(row, h, phone), t)
+export function fieldAt(row, t, h = HORIZON, phone = false, x) {
+  return drift(sectionState(row, h, phone, x), t)
 }
 
 const RGB = COLORS.map((c) => c.split(',').map(Number))
@@ -225,11 +241,12 @@ export function skyAt(f, y) {
  *  canvas gradient would be dithered pixel by pixel, and stretched across the screen that dither turns
  *  into faint streaks; these pixels hold the true value, so the stretch is a clean ramp and the grain does
  *  the rest. */
-export function paint(f, W, H, out) {
-  const L = Math.max(W, H)
+export function paint(f, W, H, out, scale = 1) {
+  // `scale` holds the light at its 1440px size on a bigger screen (site.css caps every radius the same way)
+  const L = Math.max(W, H) * scale
   const pools = DRAW_ORDER.filter((i) => f.pools[i].a >= 0.002).map((i) => {
     const p = f.pools[i]
-    return { cx: p.x * W, cy: p.y * H, k: 1 / (p.r * L), ks: 1 / (p.r * L * p.s), a: p.a, c: RGB[i], stops: falloffs(i) }
+    return { cx: p.x * W, cy: p.y * H, k: 1 / (p.r * L), ks: 1 / (p.r * L * p.s), a: p.a, c: RGB[i], stops: falloffs(i, f) }
   })
   let o = 0
   for (let y = 0; y < H; y++) {
@@ -264,21 +281,27 @@ export function paint(f, W, H, out) {
 
 const num = (n) => String(+n.toFixed(4)).replace(/^0\./, '.')
 const pct = (n) => `${+(n * 100).toFixed(2)}%`
-const vmax = (n) => `${+(n * 100).toFixed(2)}vmax`
+const vmax = (n, cap) => (cap ? `min(${+(n * 100).toFixed(2)}vmax,${+(n * cap).toFixed(1)}px)` : `${+(n * 100).toFixed(2)}vmax`)
+/** On a screen wider than this the light keeps the size it has here (the halo stays clear of the copy). */
+export const LIGHT_CAP = 1440
 
 /** The CSS background for a field, as site.css writes it: `.field` gets the sky over pearl, and
  *  `.field::before` the pools, top layer first. Tests assert site.css carries exactly these strings for
  *  the hero row (laptop and phone, the end picture and the start picture), so the still picture and the
- *  canvas's first frame are one picture. */
-export function cssPicture(f) {
+ *  canvas's first frame are one picture. `dawnX` writes the x of the dawn's four pools as a CSS value
+ *  instead (site.css uses var(--dawn-x), the middle of the column beside the name), and `cap` holds every
+ *  radius at its size on a screen that wide. */
+export const DAWN_POOLS = [HORIZON_GLOW, BLOOM, SUN, HALO]
+export function cssPicture(f, dawnX, cap) {
   const sky = `linear-gradient(180deg,rgba(${SKY_COLOR},${num(f.sky)}) 0,rgba(${SKY_COLOR},${num(f.mid)}) ${pct(SKY_MID * f.hy)},rgba(${SKY_COLOR},${num(f.low)}) ${pct(f.hy)}),var(--pearl)`
   const pools = [...DRAW_ORDER]
     .reverse()
     .filter((i) => f.pools[i].a >= 0.002)
     .map((i) => {
       const p = f.pools[i]
-      const stops = falloffs(i).map(([o, m]) => `rgba(${COLORS[i]},${num(p.a * m)}) ${o === 0 ? '0' : pct(o)}`).join(',')
-      return `radial-gradient(${vmax(p.r)} ${vmax(p.r * p.s)} at ${pct(p.x)} ${pct(p.y)},${stops})`
+      const stops = falloffs(i, f).map(([o, m]) => `rgba(${COLORS[i]},${num(p.a * m)}) ${o === 0 ? '0' : pct(o)}`).join(',')
+      const x = dawnX && DAWN_POOLS.includes(i) ? dawnX : pct(p.x)
+      return `radial-gradient(${vmax(p.r, cap)} ${vmax(p.r * p.s, cap)} at ${x} ${pct(p.y)},${stops})`
     })
     .join(',\n  ')
   return { sky, pools }

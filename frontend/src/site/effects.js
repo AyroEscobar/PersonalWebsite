@@ -13,7 +13,7 @@
 
   Under reduced motion only the nav backing runs; the light is the still CSS picture.
 */
-import { HORIZON, RAMP, SECTIONS, distance, drift, easeToward, paint, rowAt, sectionState } from '../lib/field.js'
+import { DAWN_X, DAWN_X_PHONE, HORIZON, LIGHT_CAP, RAMP, SECTIONS, distance, drift, easeToward, paint, rowAt, sectionState } from '../lib/field.js'
 
 const DRAW_MS = 66 // at most 15 draws a second while the light follows a scroll
 const IDLE_MS = 700 // once it has caught up, the slow drift is drawn this often
@@ -118,10 +118,15 @@ function startLight() {
   const line = document.querySelector('.hero .hz')
   // the phone layout (under 760px): the line at half the screen, the sun in the middle
   const phoneQ = matchMedia('(max-width: 759.98px)')
+  // from 1000px the sun rises in the column beside the name: its middle, measured (site.css computes the
+  // same point as --dawn-x for the ridgelines' saddle and the still picture)
+  const wideQ = matchMedia('(min-width: 1000px)')
+  const side = document.querySelector('.hside')
   let anchors = [0]
   // the hero's horizon line, as a fraction of the viewport at the top of the page: the dawn sits on it
   let hy = HORIZON
   let phone = phoneQ.matches
+  let sunX = phone ? DAWN_X_PHONE : DAWN_X
   function measure() {
     const y = scrollY
     const vh = innerHeight
@@ -137,6 +142,11 @@ function startLight() {
     }
     if (line) hy = Math.min(1, Math.max(0.3, (line.getBoundingClientRect().top + y) / vh))
     phone = phoneQ.matches
+    if (phone) sunX = DAWN_X_PHONE
+    else if (wideQ.matches && side) {
+      const r = side.getBoundingClientRect()
+      sunX = (r.left + r.width / 2) / document.documentElement.clientWidth
+    } else sunX = DAWN_X
   }
 
   let W = 0
@@ -158,14 +168,14 @@ function startLight() {
   /** One frame: the field's pixels, computed by src/lib/field.js paint() and put on the canvas. */
   function draw(f) {
     if (!img || img.width !== W || img.height !== H) img = ctx.createImageData(W, H)
-    paint(f, W, H, img.data)
+    paint(f, W, H, img.data, Math.min(1, LIGHT_CAP / Math.max(innerWidth, innerHeight)))
     ctx.putImageData(img, 0, 0)
   }
 
   const row = () => (sections.length > 1 ? rowAt(scrollY + innerHeight / 2, anchors) : 0)
   measure()
   size()
-  const target = () => sectionState(row(), hy, phone)
+  const target = () => sectionState(row(), hy, phone, sunX)
   let state = target()
   let t = 0
   let last = 0
