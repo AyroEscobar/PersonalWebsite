@@ -26,7 +26,7 @@ const W = 1200
 const H = 630
 
 const { HERO } = await import(pathToFileURL(path.join(ROOT, 'src/content/identity.js')))
-const { heroRow, cssPicture, HORIZON_GLOW, BLOOM, SUN, HALO } = await import(pathToFileURL(path.join(ROOT, 'src/lib/field.js')))
+const { heroRow, cssPicture } = await import(pathToFileURL(path.join(ROOT, 'src/lib/field.js')))
 const { FAR, NEAR } = await import(pathToFileURL(path.join(ROOT, 'src/site/ridges.js')))
 const { default: sharp } = await import('../tools/sharp.mjs')
 const font = `data:font/woff2;base64,${readFileSync(path.join(ROOT, 'src/assets/fonts/albert-sans-latin-wght-normal.woff2')).toString('base64')}`
@@ -36,8 +36,8 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const LINE = 486
 // on the card the name runs across the middle, so the sun rises in the open sky to its right
 const DAWN = 0.83
-const row = heroRow(LINE / H, false)
-row.pools = row.pools.map((p, i) => ([HORIZON_GLOW, BLOOM, SUN, HALO].includes(i) ? { ...p, x: DAWN } : p))
+const row = heroRow(LINE / H, false, DAWN)
+
 const { sky, pools } = cssPicture(row)
 const vmax = (css) => css.replace(/([\d.]+)vmax/g, (_, n) => `${((+n * W) / 100).toFixed(1)}px`)
 const RH = 100 // the near ridgeline's height on the card; the far one is RF
@@ -57,15 +57,15 @@ body{--pearl:#F4F6F9;position:relative;font-family:'Albert Sans',sans-serif;-web
 svg{position:absolute}
 .far{top:${LINE - RF}px;left:${Math.round(DAWN * W - RF * 12)}px;width:${RF * 24}px;height:${RF}px}
 .near{top:${LINE - RH}px;left:${Math.round(DAWN * W - RH * 12)}px;width:${RH * 24}px;height:${RH}px}
-.sf{stop-color:#DFE6EE}.sn{stop-color:#CFD8E3}
+.sf{stop-color:#D6DEE8}.sn{stop-color:#C9D2DE}
 h1{position:absolute;left:88px;bottom:calc(${H - LINE}px - .11em);font-size:150px;font-weight:260;letter-spacing:-.05em;line-height:.92;color:#1A1E26;margin-left:-.08em;white-space:nowrap}
 .hz{position:absolute;left:88px;right:88px;top:${LINE}px;height:1px;background:linear-gradient(90deg,transparent,rgba(26,30,38,.16) 22%,rgba(26,30,38,.10) 50%,rgba(26,30,38,.16) 78%,transparent)}
 p{position:absolute;left:88px;top:${LINE + 26}px;font-size:27px;line-height:1.4;letter-spacing:-.005em;color:#474E5B;white-space:nowrap}
 .site{position:absolute;right:88px;top:${LINE + 31}px;font-size:20px;font-weight:500;letter-spacing:.01em;color:#565D6A}
 </style></head><body>
 <div class="sky"></div>
-<svg class="far" viewBox="0 0 4800 200" preserveAspectRatio="none"><defs><linearGradient id="gf" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="200"><stop class="sf" offset="0" stop-opacity="1"/><stop class="sf" offset=".6" stop-opacity=".7"/><stop class="sf" offset="1" stop-opacity="0"/></linearGradient></defs><path fill="url(#gf)" d="${FAR}"/></svg>
-<svg class="near" viewBox="0 0 4800 200" preserveAspectRatio="none"><defs><linearGradient id="gn" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="200"><stop class="sn" offset="0" stop-opacity="1"/><stop class="sn" offset=".75" stop-opacity=".6"/><stop class="sn" offset="1" stop-opacity="0"/></linearGradient></defs><path fill="url(#gn)" d="${NEAR}"/></svg>
+<svg class="far" viewBox="0 0 4800 200" preserveAspectRatio="none"><defs><linearGradient id="gf" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="200"><stop class="sf" offset="0" stop-opacity="1"/><stop class="sf" offset=".6" stop-opacity="1"/><stop class="sf" offset="1" stop-opacity="0"/></linearGradient></defs><path fill="url(#gf)" d="${FAR}"/></svg>
+<svg class="near" viewBox="0 0 4800 200" preserveAspectRatio="none"><defs><linearGradient id="gn" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="200"><stop class="sn" offset="0" stop-opacity="1"/><stop class="sn" offset=".75" stop-opacity="1"/><stop class="sn" offset="1" stop-opacity="0"/></linearGradient></defs><path fill="url(#gn)" d="${NEAR}"/></svg>
 <h1>${esc(HERO.name.text)}</h1><div class="hz"></div>
 <p>${esc(sub)}</p><div class="site">ayroescobar.com</div>
 </body></html>`
