@@ -1,26 +1,18 @@
-import { readFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
-import { defineConfig, transformWithEsbuild } from 'vite'
+import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { HEAD } from './src/content/meta.js'
 
 /*
-  Vite config (DESIGN.md 3.1, 3.11, 6.1).
+  Vite config.
 
-  - __BUILD_SHA__ and __BUILD_DATE__ are injected once per build. scripts/build.mjs
-    sets BUILD_SHA and BUILD_DATE in the environment so the client build and the
-    prerender build carry the same values (hydration must match).
-  - The <head> is written from src/content/meta.js, so copy has one home and
-    check-content covers it. index.html only holds the <!--head--> marker.
-  - The inline boot script (src/lib/boot-inline.js) is minified and placed first
-    in <head>: it sets data-theme before any CSS, writes the theme-color for the
-    resolved theme and preloads the one poster this visitor sees. Its hash goes
-    into the CSP (scripts/prerender.mjs keeps vercel.json in sync).
-  - Cinzel and EB Garamond (upright) get a <link rel="preload"> with their hashed names. The poster
-    is preloaded by the boot script, which knows the theme (only the one this visitor sees).
-  - three and src/scene/* land in one lazy chunk named "scene" (budget.mjs finds it).
-  - three's table of CSS colour keywords is emptied (noColourNames): the scene never sets a colour
-    by name, and the table carries words the privacy scan holds (it is not copy, but it ships as text).
+  - __BUILD_SHA__ and __BUILD_DATE__ are injected once per build. scripts/build.mjs sets BUILD_SHA and
+    BUILD_DATE in the environment so the client build and the prerender build carry the same values
+    (hydration must match).
+  - The <head> is written from src/content/meta.js, so copy has one home and check-content covers it.
+    index.html only holds the <!--head--> marker. Light only: one theme color, color-scheme light.
+  - The one font, Albert Sans, gets a <link rel="preload"> with its hashed name.
+  - No inline script: the page needs nothing before its CSS.
 */
 
 function gitSha() {
@@ -53,9 +45,9 @@ function headTags() {
   return [
     `<title>${esc(HEAD.title.text)}</title>`,
     meta('name', 'description', HEAD.description.text),
-    meta('name', 'color-scheme', 'light dark'),
+    meta('name', 'color-scheme', 'light'),
+    meta('name', 'theme-color', HEAD.themeColor),
     meta('name', 'build', `${BUILD_SHA} ${BUILD_DATE}`),
-    `<meta name="theme-color" content="${HEAD.themeColor.light}" />`,
     `<link rel="canonical" href="${esc(HEAD.canonical)}" />`,
     `<link rel="icon" href="/favicon.svg" type="image/svg+xml" />`,
     `<link rel="apple-touch-icon" href="/apple-touch-icon.png" />`,
@@ -79,53 +71,28 @@ function headTags() {
   ].join('\n    ')
 }
 
-// three.core.js: `const _colorKeywords = { 'aliceblue': 0xF0F8FF, ... };` becomes `{}`. Fails the build
-// if the table is not found, so a three upgrade cannot quietly ship it again.
-function noColourNames() {
-  return {
-    name: 'ae-no-colour-names',
-    transform(code, id) {
-      if (!/node_modules\/three\/build\/three\.core(\.min)?\.js$/.test(id)) return null
-      const re = /const _colorKeywords = \{[^}]*\};/
-      if (!re.test(code)) this.error('three.core.js: _colorKeywords table not found; update noColourNames in vite.config.js')
-      return { code: code.replace(re, 'const _colorKeywords = {};'), map: null }
-    },
-  }
-}
-
 function sitePlugin() {
-  let boot = ''
   return {
     name: 'ae-site-head',
-    async buildStart() {
-      const src = readFileSync(new URL('./src/lib/boot-inline.js', import.meta.url), 'utf8')
-      const out = await transformWithEsbuild(src, 'boot-inline.js', { minify: true, target: 'es2015' })
-      boot = out.code.trim()
-    },
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
         let preloads = ''
         if (ctx.bundle) {
-          const fonts = Object.values(ctx.bundle)
+          preloads = Object.values(ctx.bundle)
             .map((a) => a.fileName)
-            .filter((f) => /\/(cinzel|eb-garamond)-latin-wght-normal-[\w-]+\.woff2$/.test(f))
-            .sort()
-          preloads = fonts
+            .filter((f) => /\/albert-sans-latin-wght-normal-[\w-]+\.woff2$/.test(f))
             .map((f) => `<link rel="preload" href="/${f}" as="font" type="font/woff2" crossorigin />`)
             .join('\n    ')
         }
-        return html
-          .replace('<!--boot-->', `<script>${boot}</script>`)
-          .replace('<!--head-->', headTags())
-          .replace('<!--preload-->', preloads)
+        return html.replace('<!--head-->', headTags()).replace('<!--preload-->', preloads)
       },
     },
   }
 }
 
 export default defineConfig({
-  plugins: [react(), sitePlugin(), noColourNames()],
+  plugins: [react(), sitePlugin()],
   define: {
     __BUILD_SHA__: JSON.stringify(BUILD_SHA),
     __BUILD_DATE__: JSON.stringify(BUILD_DATE),
@@ -133,20 +100,12 @@ export default defineConfig({
   build: {
     manifest: true,
     modulePreload: { polyfill: false },
-    // Inline only tiny assets; fonts and the figure always stay files.
-    assetsInlineLimit: 2048,
+    // Fonts and the grain always stay files (the CSP allows images and fonts from this origin only).
+    assetsInlineLimit: 0,
     reportCompressedSize: false,
-    // the scene chunk is three plus the scene, about 600 KB minified before gzip; budget.mjs holds the gzip line
-    chunkSizeWarningLimit: 720,
-    rollupOptions: {
-      output: {
-        // three rides in the scene chunk, never the entry (DESIGN.md 3.1)
-        manualChunks: (id) => (id.includes('node_modules/three') || /\/src\/scene\//.test(id) ? 'scene' : undefined),
-      },
-    },
   },
   server: {
-    port: 5173,
-    strictPort: false,
+    port: 4852,
+    strictPort: true,
   },
 })
