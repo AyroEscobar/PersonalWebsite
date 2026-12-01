@@ -1,6 +1,6 @@
 # ayroescobar.com
 
-My personal site. One page, prerendered, in "Still Air": a light page made of daylight. Dawn on the horizon: a pale blue sky with two lit cloud streaks, a sun half risen in the saddle of two ridgelines that fade into the valley mist, my name on the horizon line, graphite type, one steel accent, and a light that rises once and keeps drifting behind still type. What I'm building now (Esvo Technologies and Viaere), a short list of background, and how to reach me.
+My personal site. One page, prerendered, in "Still Air": a light page made of daylight. Dawn on the horizon: a pale blue sky that glows toward the horizon, one soft streak of lit air, a warm sun half risen in the saddle of two ridgelines that stand dark against the glow and fade into the valley mist, my name on the horizon line, graphite type, one steel accent, and a light that rises once and keeps drifting behind still type. What I'm building now (Esvo Technologies and Viaere), a short list of background, and how to reach me.
 
 ## Stack
 
