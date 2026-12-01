@@ -134,7 +134,7 @@ async function shot(page, name) {
 const STATE = `(() => {
   const h1 = document.querySelector('h1');
   const lh = parseFloat(getComputedStyle(h1).lineHeight);
-  const notes = document.querySelector('.horizon .notes');
+  const notes = document.querySelector('.hero .notes');
   return {
     height: document.documentElement.scrollHeight,
     scrollW: document.documentElement.scrollWidth,
@@ -148,20 +148,20 @@ const STATE = `(() => {
     canvas: getComputedStyle(document.querySelector('.field-c')).opacity,
     notesBottom: notes ? Math.round(notes.getBoundingClientRect().bottom + scrollY) : null,
     vh: innerHeight,
-    heroAnims: [...document.querySelectorAll('.h1 .l, .hside .sub, .hside .ctas, .horizon .notes')].reduce((n, el) => n + el.getAnimations().length, 0),
+    heroAnims: [...document.querySelectorAll('.h1 .l, .hside .sub, .hside .hlinks, .hero .notes')].reduce((n, el) => n + el.getAnimations().length, 0),
     qa: window.__qa,
   };
 })()`
 
 /** Text under 13px, tap targets under 44px, and text under AA, each against its nearest opaque background
- *  or the darkest place the light can reach (#E6EAF1). Links inside a sentence are exempt from the 44px
+ *  or the darkest place the light can reach (--sky, #D2DBE6). Links inside a sentence are exempt from the 44px
  *  rule (WCAG 2.5.8 inline exception). */
 const AUDIT = `(() => {
   const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const rgba = (s) => (s.match(/[\\d.]+/g) || []).map(Number);
   const over = (fg, bg) => { const a = fg[3] ?? 1; return [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a)); };
-  const FIELD = [230, 234, 241], PEARL = [244, 246, 249];
+  const FIELD = [210, 219, 230], PEARL = [244, 246, 249];
   const small = [], taps = [], low = [];
   let lowest = 99;
   const visible = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !el.closest('[aria-hidden="true"], .sr, .skip'); };
@@ -239,6 +239,13 @@ try {
     const first = await page.eval(STATE)
     if (v.horizon) check('page', `${v.name}: the horizon and its notes on the first screen`, first.notesBottom <= first.vh, `${first.notesBottom} of ${first.vh}`)
     check('page', `${v.name}: the name on two lines`, first.h1Lines === 2, `${first.h1Lines} lines`)
+    {
+      const st = await page.eval(`(() => {
+        const probe = (el) => { const s = document.createElement('span'); s.style.display = 'inline-block'; s.style.width = '0'; s.style.height = '0'; el.append(s); const y = s.getBoundingClientRect().bottom; s.remove(); return y }
+        return { line: document.querySelector('.hero .hz').getBoundingClientRect().top, name: probe(document.querySelector('.h1 .l2')), ridges: document.querySelector('.ridges').getBoundingClientRect().bottom }
+      })()`)
+      check('page', `${v.name}: Escobar stands on the horizon line, the ridgelines rise from it`, Math.abs(st.name - st.line) <= 2 && Math.abs(st.ridges - st.line) <= 1, `baseline ${st.name.toFixed(1)}, line ${st.line.toFixed(1)}, ridges ${st.ridges.toFixed(1)}`)
+    }
     check('page', `${v.name}: the light arrived (canvas shown)`, first.canvas === '1', `opacity ${first.canvas}`)
     for (const id of ['work', 'background', 'contact']) {
       await page.eval(`document.getElementById('${id}').scrollIntoView({ behavior: 'instant' }); window.scrollBy(0, -${v.width < 1000 ? 60 : 72})`)
@@ -326,6 +333,22 @@ try {
       const fails = []
       let lowest = { r: 99 }
       let runs = 0
+      {
+        await page.eval(HIDE)
+        await page.eval(`(() => { const s = document.createElement('style'); s.id = 'qa-hide-line'; s.textContent = '.hz{visibility:hidden}'; document.head.append(s) })()`)
+        await sleep(60)
+        const file = path.join(OUT, `.dawn-${v.name}.png`)
+        await page.screenshot(file)
+        await page.eval(`document.getElementById('qa-hide').remove(); document.getElementById('qa-hide-line').remove()`)
+        const { data } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+        const L = []
+        for (let i = 0; i < data.length; i += 3) L.push(Math.round(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]))
+        L.sort((x, y) => x - y)
+        const q = (p) => L[Math.floor((L.length - 1) * p)]
+        const hist = { min: L[0], p1: q(0.01), p50: q(0.5), p99: q(0.99), max: L.at(-1) }
+        R.measurements[`dawnHistogram${v.name}`] = hist
+        check('dawn', `${v.name}: the first screen's background spans 40 levels or more (p1 to p99 at least 34)`, hist.max - hist.min >= 40 && hist.p99 - hist.p1 >= 34, JSON.stringify(hist))
+      }
       for (const at of ['top', 'work', 'background', 'contact', 'end']) {
         if (at === 'end') await page.eval('window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })')
         else if (at !== 'top') await page.eval(`document.getElementById('${at}').scrollIntoView({ behavior: 'instant' }); window.scrollBy(0, -${v.width < 1000 ? 60 : 72})`)
@@ -433,10 +456,12 @@ try {
     check('light', 'settled, the light draws at most twice a second (no frame loop)', idleRate <= 2 && idleRate > 0, `${idleRate.toFixed(2)} draws a second`)
     await sleep(5000)
     const b = await page.eval(sample)
-    const diffs = a.map((v, i) => Math.abs(v - b[i]))
+    const diffs = a.map((v, i) => Math.abs(v - b[i])).sort((x, y) => x - y)
     const mean = diffs.reduce((n, x) => n + x, 0) / diffs.length
-    R.measurements.drift10s = { mean: +mean.toFixed(2), max: Math.max(...diffs) }
-    check('light', 'it drifts: changed after 10 seconds, never by much', mean > 0.05 && Math.max(...diffs) <= 12, `mean ${mean.toFixed(2)}, max ${Math.max(...diffs)} levels`)
+    const p99 = diffs[Math.floor(diffs.length * 0.99)]
+    R.measurements.drift10s = { mean: +mean.toFixed(2), p99, max: diffs.at(-1) }
+    // the unit test pins the typical ten seconds over ten minutes (8 to 12 levels); here, that it moves on screen
+    check('light', 'it drifts where you can see it, and never jumps', p99 >= 2 && diffs.at(-1) <= 25, `in 10 s: mean ${mean.toFixed(2)}, p99 ${p99}, max ${diffs.at(-1)} levels`)
     d0 = await page.eval('window.__qa.draws')
     await page.eval(`document.getElementById('contact').scrollIntoView({ behavior: 'instant' })`)
     await sleep(1000)
@@ -477,8 +502,13 @@ try {
       await page.key('Tab')
       await sleep(700) // focus scrolls the control into view, smoothly when motion is allowed
       stops.push(
-        await page.eval(`(() => { const el = document.activeElement; const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return { label: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 28), ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2, color: cs.outlineColor, hidden: r.bottom < 0 || r.top > innerHeight }; })()`),
+        await page.eval(`(() => { const el = document.activeElement; const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return { body: el === document.body, label: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 28), ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2, color: cs.outlineColor, hidden: r.bottom < 0 || r.top > innerHeight }; })()`),
       )
+      // past the last control focus leaves the page (the body); the walk is one lap
+      if (stops.at(-1).body) {
+        stops.pop()
+        break
+      }
     }
     check('keyboard', 'the skip link is the first stop', /^Skip to content$/.test(stops[0].label), stops[0].label)
     const noRing = stops.filter((s) => !s.ring)
