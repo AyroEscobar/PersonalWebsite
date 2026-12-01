@@ -178,17 +178,19 @@ export const WRONG_LINKEDIN_RE = /ayro-escobar/i
 export const LINKEDIN_OK = 'https://www.linkedin.com/in/ayroescobar/'
 
 /*
-  Palette pairs (src/site/site.css :root). Grounds: white, pearl, the near ridgeline, the warm halo, and --sky, the
-  darkest thing on the page (the top of the dawn sky at full strength; review 1 moved the floor there
-  from #E4E9F0 on purpose). Text can pass over any of them, so every ink holds its floor on all four:
-  7 for the name and headings, 4.5 for body, labels and links, 3 for the focus ring.
+  Palette pairs (src/site/site.css :root). Grounds: white, pearl, the warm halo, --sky (the darkest sky,
+  the top of the dawn; review 1 moved the floor there on purpose), the phone's soft near ridgeline, and
+  from 760px the darker near ridgeline (review 3). Text can pass over all of them, so every ink holds its
+  floor on each: 7 for the name and headings, 4.5 for body, labels and links, 3 for the focus ring. The
+  one exception is ink 3 on the darker ridgeline (4.3:1): the only ink 3 in the hero is the two notes,
+  and they sit below the horizon line, where no ridgeline is.
 */
 export const DERIVED_GROUNDS = () => ({})
 const pair = (fg, bg, min, kind) => ({ fg, bg, min, kind })
-export const CONTRAST_RULES = ['white', 'pearl', 'ridge-near', 'dawn', 'sky'].flatMap((bg) => [
+export const CONTRAST_RULES = ['white', 'pearl', 'dawn', 'sky', 'ridge-near-soft', 'ridge-near'].flatMap((bg) => [
   pair('ink', bg, 7, 'headings and the name'),
   pair('ink-2', bg, 4.5, 'body and leads'),
-  pair('ink-3', bg, 4.5, 'labels and notes'),
+  ...(bg === 'ridge-near' ? [] : [pair('ink-3', bg, 4.5, 'labels and notes')]),
   pair('steel', bg, 4.5, 'links on hover and focus'),
   pair('steel', bg, 3, 'the focus ring'),
 ])

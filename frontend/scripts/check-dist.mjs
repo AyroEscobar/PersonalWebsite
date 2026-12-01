@@ -174,7 +174,7 @@ export function checkDist() {
 
     const TOKEN_RGB = new Set([
       'f4f6f9', 'ffffff', 'd2dbe6', 'f6e7d4', // pearl, white, sky, dawn
-      'cfd8e3', 'dfe6ee', // the near and the far ridgeline
+      'c9d2de', 'd6dee8', 'cfd8e3', 'dfe6ee', // the near and the far ridgeline, and their phone versions
       '1a1e26', '474e5b', '565d6a', // ink, ink 2, ink 3
       '34587c', // steel
       '000000', // only as fully transparent ("transparent" minifies to #0000)
