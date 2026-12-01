@@ -1,22 +1,21 @@
 /*
-  The v6 "Still Air" page: a field of soft daylight behind the name, what he builds now (Esvo
-  Technologies and Viaere), one line of background, contact, and the footer. Every word comes from
-  src/content/*. No style attributes anywhere: the live values (the light) are set by src/site/effects.js
-  through a canvas.
+  The v6 "Still Air" page: dawn on the horizon behind his name, the two ventures he builds, a dense list
+  of background, contact, and a one-line footer. Every word comes from src/content/*. No style attributes
+  anywhere: the live values (the light) are set by src/site/effects.js through a canvas.
 */
 import { useEffect, useRef, useState } from 'react'
 import { BACKGROUND } from '../content/background.js'
-import { EMAIL, GITHUB, LINKEDIN, REPO } from '../content/constants.js'
+import { EMAIL, REPO } from '../content/constants.js'
 import { HERO, SKIP } from '../content/identity.js'
 import { CHROME, FOOTER, NOT_FOUND } from '../content/meta.js'
 import { PROJECTS, WORK } from '../content/projects.js'
 import { SECTIONS, headingId } from '../content/sections.js'
 import { CONTACT } from '../content/signal.js'
 import { Arrow, ArrowOut } from './icons.jsx'
+import { FAR, NEAR } from './ridges.js'
 
 const YEAR = __BUILD_DATE__.slice(0, 4)
 const OUT = { target: '_blank', rel: 'noopener noreferrer' }
-const MAILTO = `mailto:${EMAIL}`
 
 /** The light: a still CSS picture, a 128 pixel canvas that drifts it after hydration, the haze that lifts
  *  once on load (pure CSS) and the grain. Decorative, fixed behind everything. */
@@ -26,6 +25,15 @@ export function Field() {
       <canvas className="field-c" />
       <div className="field-haze" />
     </div>
+  )
+}
+
+function Ridges() {
+  return (
+    <svg className="ridges" viewBox="0 0 4800 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
+      <path className="rf" d={FAR} />
+      <path className="rn" d={NEAR} />
+    </svg>
   )
 }
 
@@ -47,16 +55,17 @@ function Hero() {
   const h = HERO
   return (
     <section className="hero" id="top" aria-labelledby="top-h">
+      <Ridges />
       <div className="wrap hcopy">
         <h1 className="h1" id="top-h">
           {h.name.lines.map((line, i) => <span key={line} className={`l l${i + 1}`}>{i > 0 ? ` ${line}` : line}</span>)}
         </h1>
         <div className="hside">
           <p className="sub">{h.sub.lines.map((line, i) => <span key={line}>{i > 0 ? ` ${line}` : line}</span>)}</p>
-          <div className="ctas">
-            <a className="btn pri" href={h.email.href}>{h.email.label}<Arrow /></a>
-            <a className="btn sec" href={h.linkedin.href} {...OUT}>{h.linkedin.label}</a>
-          </div>
+          <p className="hlinks">
+            <a className="tl go" href={h.email.href}>{h.email.label}<Arrow /></a>
+            <a className="tl go out" href={h.linkedin.href} {...OUT}>{h.linkedin.label}<ArrowOut /></a>
+          </p>
         </div>
       </div>
       <div className="wrap horizon">
@@ -78,15 +87,13 @@ function Work() {
         <ul className="projects">
           {PROJECTS.map((p) => (
             <li key={p.id} className="pj">
-              <div className="pj-head">
-                <h3>{p.name}</h3>
-                <p className="label role">{p.role}</p>
-              </div>
+              <h3>{p.name}</h3>
+              <p className="label role">{p.role}</p>
               <div className="pj-body">
                 <p className="line">{p.line}</p>
                 <p className="blurb">{p.blurb}</p>
-                <a className="tl out" href={p.href} {...OUT}>{p.link}<ArrowOut /></a>
               </div>
+              <a className="tl go out" href={p.href} {...OUT}>{p.link}<ArrowOut /></a>
             </li>
           ))}
         </ul>
@@ -100,11 +107,17 @@ function Background() {
   return (
     <section className="band bg" id="background" aria-labelledby={headingId('background')}>
       <div className="wrap">
-        <h2 className="label" id={headingId('background')}>{b.label.text}</h2>
-        <div className="bhead rv">
-          <p className="statement">{b.title.text}</p>
-          <p className="lead">{b.line.text}</p>
-        </div>
+        <h2 className="label rv" id={headingId('background')}>{b.label.text}</h2>
+        <ul className="cv">
+          {b.roles.map((r) => (
+            <li key={r.id}>
+              <span className="co">{r.org}</span>
+              <span className="ro">{r.role}</span>
+              <span className="dt">{r.dates}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="cvnote">{b.note.text}</p>
       </div>
     </section>
   )
@@ -127,7 +140,7 @@ function CopyEmail() {
   }
   return (
     <>
-      <button className="btn sec copy" type="button" onClick={onCopy}>
+      <button className="tl copy" type="button" onClick={onCopy}>
         <span key={copied ? 'done' : 'idle'}>{copied ? c.copied.text : c.copy.text}</span>
         <span className="sr">{c.copyRest.text}</span>
       </button>
@@ -143,47 +156,28 @@ function Contact() {
       <div className="wrap">
         <div className="rv">
           <h2 id={headingId('contact')}>{c.title.text}</h2>
-          <p className="lead csub">{c.sub.text}</p>
+          <p className="lead">{c.sub.text}</p>
         </div>
-        <div className="pane">
-          <p className="label">{c.emailLabel.text}</p>
-          <div className="addr">
-            <a className="tl mail" href={c.email.mailto}>{c.email.text}</a>
-            <CopyEmail />
-          </div>
-        </div>
-        <div className="also">
-          {c.channels.map((ch) => <a key={ch.id} className="tl out" href={ch.href} {...OUT}>{ch.label}<ArrowOut /></a>)}
+        <a className="tl mail" href={c.email.mailto}>{c.email.text}</a>
+        <div className="acts">
+          <CopyEmail />
+          {c.channels.map((ch) => <a key={ch.id} className="tl go out" href={ch.href} {...OUT}>{ch.label}<ArrowOut /></a>)}
         </div>
       </div>
     </section>
   )
 }
 
-export function Footer({ home = true }) {
+export function Footer() {
   const f = FOOTER
   return (
     <footer className="footer">
       <div className="wrap">
-        <div className="hz" aria-hidden="true" />
-        <div className="frow">
-          <div className="fbrand">
-            <a className="mark" href={home ? '#top' : '/'} aria-label={CHROME.markLabel.text}>{f.name.text}</a>
-            <p>{f.closer.text}</p>
-          </div>
-          <nav className="fnav" aria-label={f.navLabel.text}>
-            {SECTIONS.map((s) => <a key={s.id} className="tl" href={home ? `#${s.id}` : `/#${s.id}`}>{s.label.text}</a>)}
-          </nav>
-          <div className="fcontact">
-            <a className="tl" href={MAILTO}>{EMAIL}</a>
-            <a className="tl" href={LINKEDIN} {...OUT}>{CONTACT.channels[0].label}</a>
-            <a className="tl" href={GITHUB} {...OUT}>{CONTACT.channels[1].label}</a>
-          </div>
-        </div>
-        <div className="fbase">
+        <div className="hz rest" aria-hidden="true" />
+        <div className="fline">
           <p>{f.copyright.text.replace('{year}', YEAR)}</p>
-          <p>{f.noTracking.text}</p>
-          <p><a className="tl" href={REPO} {...OUT}>{f.source.text}</a></p>
+          <p>{f.closer.text}</p>
+          <a className="tl" href={REPO} {...OUT}>{f.source.text}</a>
         </div>
       </div>
     </footer>
@@ -213,13 +207,13 @@ export function NotFound() {
       <Field />
       <Nav home={false} />
       <main id="main" className="nf">
-        <div className="wrap nfcopy">
+        <div className="wrap">
           <h1>{n.h1.text}</h1>
           <p className="sub">{n.line.text}</p>
-          <a className="btn pri" href="/">{n.home.text}<Arrow /></a>
+          <a className="tl go" href="/">{n.home.text}<Arrow /></a>
         </div>
       </main>
-      <Footer home={false} />
+      <Footer />
     </>
   )
 }

@@ -1,6 +1,7 @@
 /* ayroescobar.com v6 "Still Air" (Nov 30, 2026). The system built the same day for esvotech.com
-   (PLAN-V8-ETHEREAL, with the fixes from its taste, copy and motion reviews), carried over to a person:
-   a light page made of daylight, pearl and white grounds with a hint of blue, graphite type, graphite
+   (PLAN-V8-ETHEREAL, with the fixes from its taste, copy and motion reviews), carried over to a person,
+   then pushed after review 1: dawn on the horizon. A light page made of daylight, a sky of --sky over
+   pearl, his name standing on the horizon line in front of two faint ridgelines, graphite type, graphite
    hairlines, one steel accent, motion like slow weather. Light only. One font, self-hosted
    (frontend/CREDITS.md); no third-party request. One stylesheet, imported once by src/main.jsx.
    Every animation and transition lives in the one prefers-reduced-motion: no-preference block at the
@@ -21,35 +22,37 @@
 :root{
  color-scheme:light;
 
- /* ground and light */
- --pearl:#F4F6F9;--white:#FFFFFF;--mist:#E4E9F0;--shell:#F7F4EE;
- /* ink */
- --ink:#1A1E26;--ink-2:#474E5B;--ink-3:#5F6673;--ink-hover:#2A303B;
+ /* ground and light. --sky is the darkest thing on the page (review 1 moved the floor on purpose, down
+    from the old mist): it is the top of the dawn sky. Every ink holds AA on it. */
+ --pearl:#F4F6F9;--white:#FFFFFF;--sky:#D2DBE6;--shell:#F7F4EE;
+ /* the two ridgelines on the horizon: near, and far and hazier */
+ --ridge-near:#DCE3EC;--ridge-far:#E8EDF3;
+ /* ink (ink 3 darkened a step so labels hold 4.7:1 on the sky) */
+ --ink:#1A1E26;--ink-2:#474E5B;--ink-3:#565D6A;
  /* the one accent */
  --steel:#34587C;
  /* lines */
- --rule-ui:#7A8290;
  --hair:rgba(26,30,38,.10);--hair-strong:rgba(26,30,38,.16);
  /* surfaces */
- --pane:rgba(255,255,255,.78);--nav-back:rgba(244,246,249,.92);--select:rgba(52,88,124,.16);
+ --nav-back:rgba(244,246,249,.92);--select:rgba(52,88,124,.16);
 
  /* type */
  --font:'Albert Sans','Albert Sans Fallback',ui-sans-serif,system-ui,sans-serif;
- --t-name:clamp(4rem,24vw,11rem);
+ --t-name:clamp(4rem,26.5vw,11rem);
+ --t-venture:clamp(2.5rem,1.5rem + 4.5vw,6rem);
+ --t-addr:clamp(1.75rem,9.5vw,5.5rem);
  --t-h2:clamp(1.875rem,1.3rem + 2.2vw,3.25rem);
- --t-h3:clamp(1.75rem,1.1rem + 2.2vw,2.75rem);
  --t-lead:clamp(1.0625rem,1rem + .35vw,1.3125rem);
+ --t-link:1.0625rem;
  --t-body:1rem;
  --t-ui:.9375rem;
  --t-label:.875rem;
  --t-micro:.8125rem;
 
- /* space, layout, radii, shadow */
+ /* space, layout, radii */
  --s-1:4px;--s-2:8px;--s-3:12px;--s-4:16px;--s-5:24px;--s-6:32px;--s-7:48px;--s-8:64px;--s-9:96px;--s-10:128px;
- --pad:clamp(20px,5vw,72px);--max:1200px;--band:clamp(56px,10vw,144px);--gap:24px;--nav-h:60px;
- --r-pill:999px;--r-pane:20px;--r-focus:8px;
- --shadow-pane:inset 0 1px 0 rgba(255,255,255,.9),0 24px 60px -32px rgba(26,30,38,.16);
- --shadow-btn:inset 0 1px 0 rgba(255,255,255,.16);
+ --pad:clamp(20px,5vw,72px);--max:1200px;--band:clamp(48px,7vw,112px);--gap:24px;--nav-h:60px;
+ --r-pill:999px;--r-focus:8px;
 
  /* motion */
  --ease-settle:cubic-bezier(.22,1,.36,1);
@@ -62,33 +65,41 @@
 html{background:var(--pearl);scroll-padding-top:88px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{font-family:var(--font);font-size:var(--t-body);font-weight:400;line-height:1.6;color:var(--ink-2);font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
 a{color:inherit;text-decoration:none}
-button{font:inherit;color:inherit;background:none;border:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 svg,canvas{display:block}
 ul,ol{list-style:none}
 h1,h2,h3{color:var(--ink);text-wrap:balance}
 body,p,li{text-wrap:pretty}
-/* short centered lines and the short lines beside the name balance, so no line ends on a lone word */
-.hside .sub,.csub,.nf .sub,.pj .line{text-wrap:balance}
+/* short lines balance, so no line ends on a lone word */
+.hside .sub,.nf .sub,.pj .line,.close .lead{text-wrap:balance}
 ::selection{background:var(--select);color:var(--ink)}
 :focus-visible{outline:2px solid var(--steel);outline-offset:3px}
 .tl:focus-visible,.mark:focus-visible{border-radius:var(--r-focus)}
 .wrap{width:100%;max-width:calc(var(--max) + 2*var(--pad));margin-inline:auto;padding-inline:var(--pad)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-/* the light: a sky that is mist at the top, white light lying on the horizon, a dome of light behind
-   the words, mist in the upper corners. This is the hero row of src/lib/field.js at time 0 (a test
-   compares the two strings), so the canvas fades in over it without a pop. Then the moving canvas, the
-   haze that lifts once on load, and the grain. */
-.field{position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;z-index:-1;pointer-events:none;overflow:hidden;background:linear-gradient(180deg,rgba(228,233,240,.9) 0,rgba(228,233,240,.65) 100%),var(--pearl)}
+/* the light: dawn on the horizon. A sky of --sky, strongest at the top and almost gone at the horizon
+   line; a flat white glow lying on the line, a bloom rising from it, a small sun core with a ring of
+   warm shell. This is the hero row of src/lib/field.js (a test compares the strings), so the canvas
+   fades in over it without a pop; on a portrait screen the bloom sits behind the name. Then the moving
+   canvas, the haze that lifts to reveal the dawn, and the grain. */
+.field{position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;z-index:-1;pointer-events:none;overflow:hidden;background:linear-gradient(180deg,rgba(210,219,230,1) 0,rgba(210,219,230,.1) 93%),var(--pearl)}
 .field::before{content:"";position:absolute;inset:0;background:
-  radial-gradient(50vmax 5vmax at 50% 93%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
-  radial-gradient(62vmax 31vmax at 50% 95%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
-  radial-gradient(30vmax 25.5vmax at 70% 24%,rgba(255,255,255,.8) 0,rgba(255,255,255,.592) 30%,rgba(255,255,255,.224) 62%,rgba(255,255,255,.048) 85%,rgba(255,255,255,0) 100%),
-  radial-gradient(62vmax 49.6vmax at 0% 0%,rgba(228,233,240,.95) 0,rgba(228,233,240,.703) 30%,rgba(228,233,240,.266) 62%,rgba(228,233,240,.057) 85%,rgba(228,233,240,0) 100%),
-  radial-gradient(56vmax 44.8vmax at 100% 0%,rgba(228,233,240,.85) 0,rgba(228,233,240,.629) 30%,rgba(228,233,240,.238) 62%,rgba(228,233,240,.051) 85%,rgba(228,233,240,0) 100%)}
+  radial-gradient(9vmax 9vmax at 55% 93%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(55vmax 3.85vmax at 55% 93%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(20vmax 20vmax at 55% 93%,rgba(247,244,238,.45) 0,rgba(247,244,238,.333) 30%,rgba(247,244,238,.126) 62%,rgba(247,244,238,.027) 85%,rgba(247,244,238,0) 100%),
+  radial-gradient(80vmax 40vmax at 55% 93%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%)}
+@media (orientation:portrait){
+ .field{background:linear-gradient(180deg,rgba(210,219,230,1) 0,rgba(210,219,230,.1) 77%),var(--pearl)}
+ .field::before{background:
+  radial-gradient(9vmax 9vmax at 62% 77%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(55vmax 3.85vmax at 62% 77%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(20vmax 20vmax at 62% 77%,rgba(247,244,238,.45) 0,rgba(247,244,238,.333) 30%,rgba(247,244,238,.126) 62%,rgba(247,244,238,.027) 85%,rgba(247,244,238,0) 100%),
+  radial-gradient(80vmax 40vmax at 62% 62%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%)}
+}
 .field-c{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 .field-c.on{opacity:1}
-.field-haze{position:absolute;inset:0;opacity:0;background:radial-gradient(90vmax 70vmax at 45% 55%,rgba(228,233,240,.9) 0,rgba(228,233,240,.62) 45%,rgba(228,233,240,0) 100%)}
+.field-haze{position:absolute;inset:0;opacity:0;background:linear-gradient(180deg,rgba(244,246,249,.95) 0,rgba(244,246,249,.95) 40%,rgba(244,246,249,0) 67%)}
 .field::after{content:"";position:absolute;inset:0;background:url("/img/grain.png") 0 0/128px 128px;opacity:.035}
 
 /* skip link */
@@ -104,123 +115,107 @@ body,p,li{text-wrap:pretty}
 .links a{display:inline-flex;align-items:center;min-height:44px;font-size:var(--t-ui);line-height:1}
 .links a:not(:last-child){display:none}
 
-/* text links: ink 2, steel with a 1px underline on hover and focus */
-.tl{color:var(--ink-2);text-decoration-line:underline;text-decoration-thickness:1px;text-decoration-color:transparent;text-underline-offset:4px}
+/* text links: steel with a 1px underline on hover and focus. A link to act on (.go) is ink, 17px, 500,
+   with its arrow; there are no pill buttons. */
+.tl{color:var(--ink-2);text-decoration-line:underline;text-decoration-thickness:1px;text-decoration-color:transparent;text-underline-offset:5px}
 .tl:hover,.tl:focus-visible{color:var(--steel);text-decoration-color:currentColor}
-/* a link out: the label and a small arrow pointing up and away */
-.out{display:inline-flex;align-items:center;gap:6px;min-height:44px}
-.out .arr{width:14px;height:14px}
-
-/* buttons */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:52px;padding:0 26px;border:0;border-radius:var(--r-pill);font-family:inherit;font-size:var(--t-ui);font-weight:500;letter-spacing:-.005em;line-height:1;white-space:nowrap;cursor:pointer}
-.btn.pri{background:var(--ink);color:var(--white);box-shadow:var(--shadow-btn)}
-.btn.pri:hover{background:var(--ink-hover)}
-.btn.sec{background:transparent;color:var(--ink);border:1px solid rgba(26,30,38,.22)}
-.btn.sec:hover{background:var(--white);border-color:rgba(26,30,38,.32)}
+.go{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:var(--t-link);font-weight:500;letter-spacing:-.005em;line-height:1.2;color:var(--ink)}
 .arr{width:16px;height:16px;flex:none}
+.out .arr{width:14px;height:14px}
 
 /* type */
 .label{font-size:var(--t-label);font-weight:500;letter-spacing:.01em;line-height:1.4;color:var(--ink-3)}
-h2,.statement{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.1;color:var(--ink)}
+h2{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.1;color:var(--ink)}
 .lead{font-size:var(--t-lead);line-height:1.55;color:var(--ink-2);max-width:27.7em}
 .band{padding-block:var(--band)}
 
-/* hero: the name on the grid, resting just above the horizon, open sky above it */
-.hero{min-height:100vh;min-height:100svh;display:grid;grid-template-rows:1fr auto var(--s-7) auto;padding:var(--nav-h) 0 var(--s-6)}
-.hcopy{grid-row:2}
-/* the E's stem sits on the column's edge; the A's foot hangs past it, as display type should */
-.h1{font-size:var(--t-name);font-weight:300;letter-spacing:-.045em;line-height:.92;margin-left:-.08em}
+/* hero: the name standing on the horizon line, the two ridgelines behind it, open sky above.
+   Under 1000px the hero is one column: the name, the line, then the two lines and the links under it. */
+.hero{position:relative;overflow:clip;min-height:100vh;min-height:100svh;display:grid;grid-template-rows:1fr auto auto auto auto;padding:var(--nav-h) 0 var(--s-6);--rh:16vh;--rh:16svh;--dawn-x:62%}
+@media (orientation:landscape){.hero{--dawn-x:55%}}
+.hcopy,.horizon{display:contents}
+/* the E's stem sits on the column's edge; the A's foot hangs past it, as display type should. The
+   negative bottom margin puts the baseline of the second line on the horizon line. */
+.h1{grid-row:2;position:relative;z-index:1;margin:0 var(--pad) -.11em calc(var(--pad) - .08em);font-size:var(--t-name);font-weight:300;letter-spacing:-.045em;line-height:.92}
 .h1 .l{display:block}
-.hside .sub{margin-top:var(--s-5);max-width:22em;font-size:var(--t-lead);line-height:1.5;color:var(--ink-2)}
-.hside .sub span{display:block}
-.ctas{margin-top:28px;display:flex;flex-wrap:wrap;gap:var(--s-3)}
-.horizon{grid-row:4}
 .hz{position:relative;height:1px;overflow:hidden}
+.hero .hz{grid-row:3;z-index:1;margin-inline:var(--pad)}
 .hz::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--hair-strong) 22%,var(--hair) 50%,var(--hair-strong) 78%,transparent)}
-.notes{display:flex;justify-content:space-between;gap:var(--s-4);margin-top:var(--s-3);font-size:var(--t-label);font-weight:500;letter-spacing:.01em;line-height:1.4;color:var(--ink-3)}
+.hside{grid-row:4;position:relative;z-index:1;margin:var(--s-4) var(--pad) 0}
+.hside .sub{max-width:22em;font-size:var(--t-lead);line-height:1.5;color:var(--ink-2)}
+.hside .sub span{display:inline}
+.hlinks{display:flex;flex-wrap:wrap;column-gap:var(--s-6);margin-top:var(--s-2)}
+.notes{grid-row:5;position:relative;z-index:1;display:flex;justify-content:space-between;gap:var(--s-4);margin:var(--s-4) var(--pad) 0;font-size:var(--t-label);font-weight:500;letter-spacing:.01em;line-height:1.4;color:var(--ink-3)}
+/* his mountain, minus the figure and the boulder: two faint ridgelines whose saddle sits where the dawn
+   rises (src/lib/field.js DAWN_X: 62% of the width on a portrait screen, 55% on a landscape one). Sized by their height, so they keep their shape at every screen. */
+.ridges{position:absolute;grid-row:2/3;grid-column:1/-1;bottom:0;left:calc(var(--dawn-x) - var(--rh) * 12);width:calc(var(--rh) * 24);height:var(--rh);pointer-events:none}
+.ridges .rf{fill:var(--ridge-far)}
+.ridges .rn{fill:var(--ridge-near)}
 
-/* what he builds now: two entries between hairlines, no boxes, no icons, no numbers */
+/* what he builds now: two ventures between hairlines, set large; no boxes, no icons, no numbers */
 .projects{margin-top:var(--s-5);border-top:1px solid var(--hair)}
-.pj{display:grid;row-gap:var(--s-4);padding:28px 0 var(--s-6);border-bottom:1px solid var(--hair)}
-.pj h3{font-size:var(--t-h3);font-weight:300;letter-spacing:-.03em;line-height:1.05;margin-left:-.05em}
-.pj .role{margin-top:var(--s-3)}
-.pj .line{font-size:var(--t-lead);line-height:1.45;color:var(--ink);max-width:22em}
+.pj{display:grid;row-gap:var(--s-3);padding:var(--s-6) 0 var(--s-7);border-bottom:1px solid var(--hair)}
+.pj h3{font-size:var(--t-venture);font-weight:300;letter-spacing:-.04em;line-height:1.02;margin-left:-.06em}
+.pj .line{margin-top:var(--s-2);font-size:var(--t-lead);line-height:1.45;color:var(--ink);max-width:22em}
 .pj .blurb{margin-top:var(--s-2);max-width:31em}
-.pj .out{margin-top:var(--s-2);font-size:var(--t-ui);font-weight:500;color:var(--ink)}
+.pj .out{justify-self:start}
 
-/* background: one statement and one line */
-.bhead{display:grid;row-gap:var(--s-5);margin-top:var(--s-5)}
-.bhead .statement{max-width:17em}
+/* background: dense after spacious, a list on hairlines in tabular figures */
+.cv{margin-top:var(--s-5);border-top:1px solid var(--hair)}
+.cv li{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s-4);row-gap:2px;padding:14px 0;border-bottom:1px solid var(--hair);font-size:var(--t-link);line-height:1.45}
+.cv .co{color:var(--ink);font-weight:500}
+.cv .ro{grid-column:1/-1;grid-row:2;color:var(--ink-2)}
+.cv .dt{color:var(--ink-2);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.cvnote{margin-top:var(--s-4);color:var(--ink-2)}
 
-/* contact: his question, the address on the one raised surface, his two profiles */
-.close{text-align:center}
-.close h2{margin-inline:auto;max-width:14em}
-.csub{margin:var(--s-4) auto 0;max-width:22.6em}
-.pane{max-width:720px;margin:var(--s-6) auto 0;text-align:left;padding:20px 20px 16px;background:var(--pane);border:1px solid var(--hair);border-radius:var(--r-pane);box-shadow:var(--shadow-pane)}
-.addr{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s-2) var(--s-3);margin-top:var(--s-1)}
-.mail{display:inline-flex;align-items:center;min-height:44px;font-size:clamp(1.375rem,1rem + 1.6vw,2.25rem);font-weight:300;letter-spacing:-.025em;line-height:1.15;color:var(--ink);text-underline-offset:6px}
-.copy{height:44px;padding:0 18px;min-width:88px}
-.also{display:flex;justify-content:center;gap:var(--s-6);margin-top:var(--s-4)}
-.also a{font-size:var(--t-ui);font-weight:500;color:var(--ink)}
+/* contact: his question leads, the address is the display line, then Copy and his two profiles */
+.close h2{max-width:15em}
+.close .lead{margin-top:var(--s-4)}
+.mail{display:inline-flex;align-items:center;min-height:44px;margin:var(--s-7) 0 0 -.04em;font-size:var(--t-addr);font-weight:300;letter-spacing:-.035em;line-height:1.05;color:var(--ink);text-underline-offset:.12em;text-decoration-thickness:2px;white-space:nowrap}
+.acts{display:flex;flex-wrap:wrap;align-items:center;column-gap:var(--s-6);margin-top:var(--s-3)}
+.copy{display:inline-flex;align-items:center;min-height:44px;min-width:44px;font-size:var(--t-link);font-weight:500;color:var(--ink-2)}
 
-/* footer */
-.footer{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
-.footer .frow{display:grid;grid-template-columns:1fr;gap:var(--s-5);padding-block:var(--s-6)}
-.fbrand p{font-size:var(--t-label);color:var(--ink-3)}
-.fnav,.fcontact{display:flex;flex-wrap:wrap;column-gap:var(--s-5)}
-.fnav a,.fcontact a,.fbase a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;font-size:var(--t-ui)}
-.fbase{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--s-4);padding-top:20px;border-top:1px solid var(--hair);font-size:var(--t-micro);letter-spacing:.01em;line-height:1.5;color:var(--ink-3)}
-.fbase a{font-size:var(--t-micro);color:var(--ink-3)}
+/* footer: one line */
+.footer{padding-bottom:calc(var(--s-5) + env(safe-area-inset-bottom))}
+.fline{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:var(--s-5);padding-top:var(--s-2);font-size:var(--t-micro);letter-spacing:.01em;line-height:1.5;color:var(--ink-3)}
+.fline p{min-height:44px;display:flex;align-items:center}
+.fline a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;color:var(--ink-3)}
 
 /* 404 */
 .nf{min-height:100vh;min-height:100svh;display:grid;align-items:center;padding:calc(var(--nav-h) + var(--s-7)) 0 var(--s-9)}
-.nfcopy{text-align:center}
-.nf h1{margin-inline:auto;max-width:10em;font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.08}
-.nf .sub{margin:20px auto 32px;max-width:25.2em;font-size:var(--t-lead);line-height:1.55}
+.nf h1{max-width:12em;font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.08}
+.nf .sub{margin:20px 0 var(--s-4);max-width:25.2em;font-size:var(--t-lead);line-height:1.55}
 
-/* 480 and up */
-@media (min-width:480px){
- .pane{padding:28px 32px 24px}
-}
-/* 760 and up: the three sections in the nav, two columns where noted */
+/* 1000 and up: the full layout */
 @media (min-width:760px){
  .links a:not(:last-child){display:inline-flex}
- .pj{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);padding:var(--s-7) 0 52px}
- .pj-head{grid-column:1/6}
- .pj-body{grid-column:6/13}
- .footer .frow{grid-template-columns:1fr auto;align-items:start;row-gap:var(--s-5);padding-block:var(--s-7)}
- .fbrand{grid-column:1/-1}
- .fcontact{justify-content:flex-end}
- .fbase{display:grid;grid-template-columns:1fr auto 1fr;column-gap:var(--s-6)}
- .fbase p:last-child{justify-self:end}
 }
-/* 1000 and up: the full layout */
 @media (min-width:1000px){
  :root{--gap:40px;--nav-h:72px}
- .hero{grid-template-rows:1fr auto var(--s-8) auto}
- .hcopy{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:end}
- .h1{grid-column:1/8}
- .hside{grid-column:8/13;padding-bottom:.6em}
- .hside .sub{margin-top:0}
- .pj-head{grid-column:1/6}
- .pj-body{grid-column:7/13}
- .bhead{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:last baseline}
- .bhead .statement{grid-column:1/8}
- .bhead .lead{grid-column:8/13}
- .footer .frow{grid-template-columns:1fr auto 1fr;align-items:center}
- .fbrand{grid-column:auto}
- .fnav{justify-content:center}
- .fnav,.fcontact{column-gap:var(--s-6)}
+ .hero{grid-template-rows:1fr auto auto auto}
+ .hcopy{display:grid;grid-row:2;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:end;position:relative;z-index:1}
+ .horizon{display:block;grid-row:3;position:relative;z-index:1}
+ /* desktop: lighter and tighter, 260 at -.05em */
+ .h1{grid-row:auto;grid-column:1/8;margin:0 0 -.11em -.08em;font-weight:260;letter-spacing:-.05em}
+ .hside{grid-row:auto;grid-column:8/13;margin:0 0 -22px}
+ .hside .sub span{display:block}
+ .hero .hz,.notes{margin-inline:0}
+ .pj{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);row-gap:var(--s-5);padding:var(--s-7) 0 56px}
+ .pj h3{grid-column:1/11;grid-row:1;align-self:last baseline}
+ .pj .out{grid-column:11/13;grid-row:1;justify-self:end;align-self:last baseline}
+ .pj .role{grid-column:1/5;grid-row:2}
+ .pj-body{grid-column:5/11;grid-row:2}
+ .pj .line{margin-top:0}
+ .cv li{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);padding:18px 0}
+ .cv .co{grid-column:1/5}
+ .cv .ro{grid-column:5/10;grid-row:1}
+ .cv .dt{grid-column:10/13}
 }
 @media (min-width:1280px){
  :root{--t-body:1.0625rem}
 }
-@media (max-width:479.98px){
- .btn{height:48px;padding:0 22px}
- .copy{height:44px}
-}
 @media (max-width:359.98px){
- .notes{flex-direction:column;align-items:flex-start;gap:var(--s-1)}
+ .notes{flex-direction:column;gap:var(--s-1)}
 }
 /* a short window (a phone on its side, or 400% zoom): the nav scrolls away instead of covering a third of it */
 @media (max-height:420px){
@@ -230,6 +225,12 @@ h2,.statement{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-
 /* motion: everything that moves, and only when motion is allowed */
 @media (prefers-reduced-motion:no-preference){
  html{scroll-behavior:smooth}
+ /* the dawn starts low and dim, and the canvas raises it (src/lib/field.js drift(), at time 0) */
+ .field::before{background:
+  radial-gradient(9vmax 9vmax at 55% 96%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(55vmax 3.85vmax at 55% 93%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(20vmax 20vmax at 55% 96%,rgba(247,244,238,.45) 0,rgba(247,244,238,.333) 30%,rgba(247,244,238,.126) 62%,rgba(247,244,238,.027) 85%,rgba(247,244,238,0) 100%),
+  radial-gradient(80vmax 40vmax at 55% 96%,rgba(255,255,255,.6) 0,rgba(255,255,255,.444) 30%,rgba(255,255,255,.168) 62%,rgba(255,255,255,.036) 85%,rgba(255,255,255,0) 100%)}
  /* the light arrives over the still picture */
  .field-c{transition:opacity 1600ms var(--ease-out)}
  /* the name arrives, once, by line. Type barely moves; the light does the moving. */
@@ -237,12 +238,12 @@ h2,.statement{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-
  .h1 .l2{animation-delay:90ms}
  /* the hero follows */
  .hside .sub{animation:rise var(--d-4) var(--ease-settle) 180ms both}
- .hside .ctas{animation:rise var(--d-4) var(--ease-settle) 260ms both}
- .horizon .notes{animation:rise var(--d-4) var(--ease-settle) 420ms both}
+ .hside .hlinks{animation:rise var(--d-4) var(--ease-settle) 260ms both}
+ .hero .notes{animation:rise var(--d-4) var(--ease-settle) 420ms both}
  /* the horizon draws from the center */
- .horizon .hz::before{animation:draw 1600ms var(--ease-inout) 300ms both}
- /* the haze lifts once, so the light clears behind still type */
- .field-haze{animation:lift 2400ms var(--ease-settle) both}
+ .hero .hz::before{animation:draw 1600ms var(--ease-inout) 300ms both}
+ /* the haze over the top two thirds lifts, and the dawn is there */
+ .field-haze{animation:lift 2800ms var(--ease-inout) both}
  /* the nav backing */
  .nav{transition:background-color var(--d-2) var(--ease-out),border-color var(--d-2) var(--ease-out)}
  /* heading blocks below the first screen fade in, once, by opacity alone (the type does not travel) */
@@ -251,20 +252,24 @@ h2,.statement{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-
  .rv.run{will-change:opacity}
  .rv.d1{transition-delay:70ms}.rv.d2{transition-delay:140ms}.rv.d3{transition-delay:210ms}.rv.d4{transition-delay:280ms}.rv.d5{transition-delay:350ms}
  .rv.now{transition:none}
- /* buttons: color on hover, the arrow nudges 3px, a press settles to .98 */
- .btn{transition:background-color var(--d-1) var(--ease-out),border-color var(--d-1) var(--ease-out),transform 100ms var(--ease-out)}
- .btn .arr,.out .arr{transition:transform var(--d-2) var(--ease-out)}
- .btn:hover .arr{transform:translateX(3px)}
- .out:hover .arr{transform:translate(2px,-2px)}
- .btn:active{transform:scale(.98)}
- /* links */
+ /* links: color in 150ms, the arrow nudges 3px */
  .tl{transition:color var(--d-1) var(--ease-out),text-decoration-color var(--d-1) var(--ease-out)}
+ .arr{transition:transform var(--d-2) var(--ease-out)}
+ .go:hover .arr{transform:translateX(3px)}
+ .out:hover .arr{transform:translate(2px,-2px)}
  /* the copy button's word changes in place */
  .copy span{animation:fade var(--d-2) var(--ease-out)}
  /* the 404 */
  .nf h1{animation:arrive var(--d-4) var(--ease-settle) both}
  .nf .sub{animation:rise var(--d-4) var(--ease-settle) 180ms both}
- .nf .btn{animation:rise var(--d-4) var(--ease-settle) 260ms both}
+ .nf .go{animation:rise var(--d-4) var(--ease-settle) 260ms both}
+}
+@media (prefers-reduced-motion:no-preference) and (orientation:portrait){
+ .field::before{background:
+  radial-gradient(9vmax 9vmax at 62% 80%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(55vmax 3.85vmax at 62% 77%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(20vmax 20vmax at 62% 80%,rgba(247,244,238,.45) 0,rgba(247,244,238,.333) 30%,rgba(247,244,238,.126) 62%,rgba(247,244,238,.027) 85%,rgba(247,244,238,0) 100%),
+  radial-gradient(80vmax 40vmax at 62% 65%,rgba(255,255,255,.6) 0,rgba(255,255,255,.444) 30%,rgba(255,255,255,.168) 62%,rgba(255,255,255,.036) 85%,rgba(255,255,255,0) 100%)}
 }
 /* The H1 starts at .01, not 0: Chrome ignores opacity 0 elements as LCP candidates. No blur: a headline
    blurring into focus is the stock reveal preset. */
