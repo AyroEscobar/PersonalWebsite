@@ -1,25 +1,19 @@
 #!/usr/bin/env node
 /*
-  budget (DESIGN.md 3.14, BRIEF.md). Runs after every build on dist, gzip -9. Fails the build
-  when a budget is blown or something banned ships. Measured, never assumed.
+  budget. Runs after every build on dist, gzip -9. Fails the build when a budget is blown or something
+  banned ships. Measured, never assumed. The v6 "Still Air" budgets:
 
-    entry JS (entry + static imports)   110 KB gz
-    the scene chunk (src/scene + three) 220 KB gz
-    lazy: the kit route                  20 KB gz (src/kit/*, never loaded by /)
-    lazy: the 404                        20 KB gz
-    any other lazy chunk                 20 KB gz each
-    CSS                                  24 KB gz
-    HTML for /                           90 KB gz
-    preloaded fonts                      2 files (Cinzel, EB Garamond upright), 60 KB together
-    all font files                       4 (those two, the EB Garamond italic, Marcellus SC); no monospace
-    the figure mesh                     400 KB
-    pot stills                           four: light and dark, turned away and facing, AVIF 20 KB or less each
-    posters                              eight: the light and the dark vase, desktop and phone, AVIF 20 KB
-                                         or less each, WebP 32 KB or less each
-    initial transfer                    500 KB (html, css, entry, the two preloaded fonts, the light
-                                         desktop poster, the favicon)
-    three in the entry, R3F, Firebase, Mapbox, framer-motion, react-router, a React development
-    build, third-party requests, media files: zero
+    entry JS (entry + static imports)    80 KB gz   React and React DOM are most of it
+    own effects code (effects + field)    4 KB gz   bundled and minified on its own
+    CSS                                  12 KB gz
+    HTML for / (the CSS is inlined)      40 KB gz
+    fonts                                 one file, Albert Sans, 40 KB, the one preload
+    the grain tile                       12 KB      dist/img holds nothing else
+    the share image                      60 KB      og.jpg, 1200 by 630
+    first-load images                    40 KB      the grain; the page has no <img>
+    initial transfer                    200 KB      html (with its css), entry, the font, the grain, the favicon
+    three, R3F, Firebase, Mapbox, framer-motion, react-router, a React development build, third-party
+    requests, media files: zero
 
   Usage: node scripts/budget.mjs [--json]   Writes .build/budget.json.
   QA imports measure() for its bundle report.
@@ -35,24 +29,30 @@ const DIST = path.join(ROOT, 'dist')
 const KB = 1024
 
 export const BUDGETS = {
-  entryJs: 110 * KB,
-  scene: 220 * KB,
-  kit: 20 * KB,
-  notFound: 20 * KB,
-  otherLazy: 20 * KB,
-  css: 24 * KB,
-  html: 90 * KB,
-  fonts: 60 * KB,
-  fontFiles: 2,
-  allFontFiles: 4,
-  figure: 400 * KB,
-  posterAvif: 20 * KB,
-  posterWebp: 32 * KB,
-  potStill: 20 * KB,
-  initial: 500 * KB,
+  entryJs: 80 * KB,
+  effects: 4 * KB,
+  css: 12 * KB,
+  html: 40 * KB,
+  fonts: 40 * KB,
+  fontFiles: 1,
+  grain: 12 * KB,
+  og: 60 * KB,
+  images: 40 * KB,
+  initial: 200 * KB,
 }
 
 const gz = (buf) => gzipSync(buf, { level: 9 }).length
+
+/** Width and height from a JPEG's first start-of-frame marker. */
+function jpegSize(b) {
+  for (let i = 2; i < b.length - 9; ) {
+    if (b[i] !== 0xff) return { w: 0, h: 0 }
+    const marker = b[i + 1]
+    if (marker >= 0xc0 && marker <= 0xc3) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) }
+    i += 2 + b.readUInt16BE(i + 2)
+  }
+  return { w: 0, h: 0 }
+}
 const fileGz = (p) => gz(readFileSync(p))
 const raw = (p) => statSync(p).size
 
@@ -63,7 +63,15 @@ function readManifest() {
   throw new Error('budget: no Vite manifest (dist/.vite/manifest.json or .build/manifest.json). Build first.')
 }
 
-export function measure() {
+/** The effects code alone (src/site/effects.js with src/lib/field.js), bundled and minified by esbuild,
+ *  which Vite always installs. */
+async function effectsBytes() {
+  const { build } = await import('esbuild')
+  const out = await build({ entryPoints: [path.join(ROOT, 'src/site/effects.js')], bundle: true, minify: true, format: 'esm', write: false, logLevel: 'silent' })
+  return gz(Buffer.from(out.outputFiles.map((f) => f.text).join('')))
+}
+
+export async function measure() {
   if (!existsSync(path.join(DIST, 'index.html'))) throw new Error('budget: dist/index.html missing. Build first.')
   const manifest = readManifest()
   const rows = []
@@ -75,109 +83,69 @@ export function measure() {
     return row
   }
 
-  // Entry: index.html's chunk and everything it statically imports.
+  // Entry: index.html's chunk and everything it statically imports. There are no lazy chunks.
   const entryKey = Object.keys(manifest).find((k) => manifest[k].isEntry)
   const entryFiles = new Set()
-  const cssFiles = new Set()
   const visit = (key) => {
     const c = manifest[key]
     if (!c || entryFiles.has(c.file)) return
     entryFiles.add(c.file)
-    for (const css of c.css || []) cssFiles.add(css)
     for (const imp of c.imports || []) visit(imp)
   }
   visit(entryKey)
   let entryGz = 0
   for (const f of entryFiles) entryGz += fileGz(path.join(DIST, f))
   add('js', `entry (${entryFiles.size} file${entryFiles.size > 1 ? 's' : ''})`, entryGz, BUDGETS.entryJs, { files: [...entryFiles] })
-
-  // Lazy chunks, classified by source path. The scene group is the dynamic entry whose src is under
-  // src/scene/ plus its non-entry imports (three rides in the same chunk via manualChunks).
-  const lazy = { scene: 0, kit: 0, notFound: 0 }
-  const sceneFiles = []
-  for (const [key, c] of Object.entries(manifest)) {
-    if (!c.isDynamicEntry) continue
-    const imports = (c.imports || []).filter((i) => !entryFiles.has(manifest[i]?.file))
-    const size = fileGz(path.join(DIST, c.file)) + imports.reduce((s, i) => s + fileGz(path.join(DIST, manifest[i].file)), 0)
-    const src = c.src || key
-    if (/src\/scene\//.test(src)) { lazy.scene += size; sceneFiles.push(c.file, ...imports.map((i) => manifest[i].file)) }
-    else if (/src\/kit\//.test(src)) lazy.kit += size
-    else if (/NotFound\.jsx$/.test(src)) lazy.notFound += size
-    else add('lazy', src, size, BUDGETS.otherLazy)
+  const lazy = Object.values(manifest).filter((c) => c.isDynamicEntry)
+  if (lazy.length) fails.push(`lazy chunks: ${lazy.map((c) => c.file).join(', ')} (the page has none)`)
+  try {
+    add('js', 'own effects code (effects + field)', await effectsBytes(), BUDGETS.effects)
+  } catch (e) {
+    fails.push(`could not bundle src/site/effects.js to measure it: ${e.message}`)
   }
-  add('lazy', 'scene chunk (src/scene + three)', lazy.scene, BUDGETS.scene, { files: sceneFiles })
-  add('lazy', 'kit route (src/kit)', lazy.kit, BUDGETS.kit)
-  add('lazy', 'the 404', lazy.notFound, BUDGETS.notFound)
-  if (!lazy.scene) fails.push('no scene chunk in the manifest (src/scene/frieze.js must be a dynamic import)')
 
   // CSS: every stylesheet in dist.
   const allCss = walk(path.join(DIST, 'assets'), { exts: ['.css'] })
   add('css', `css (${allCss.length} file${allCss.length === 1 ? '' : 's'})`, allCss.reduce((s, f) => s + fileGz(f), 0), BUDGETS.css)
 
-  // HTML.
+  // HTML (the CSS is inlined into it).
   const indexHtml = readFileSync(path.join(DIST, 'index.html'), 'utf8')
   const htmlGz = gz(Buffer.from(indexHtml))
   add('html', 'index.html', htmlGz, BUDGETS.html)
   if (existsSync(path.join(DIST, '404.html'))) add('html', '404.html', fileGz(path.join(DIST, '404.html')), BUDGETS.html)
 
-  // The kit route and the scene must never ride along with the home page's entry.
-  for (const f of entryFiles) {
-    if (/kit/i.test(f)) fails.push(`the kit route is in the entry bundle: ${f}`)
-    if (/scene/i.test(f)) fails.push(`the scene chunk is in the entry bundle: ${f}`)
-  }
-  if (/\/assets\/Kit-[\w-]+\.js/.test(indexHtml)) fails.push('index.html preloads the kit chunk')
-  if (/<link rel="modulepreload"[^>]*\/assets\/scene-[\w-]+\.js/.test(indexHtml)) fails.push('index.html preloads the scene chunk')
-  for (const f of entryFiles) {
-    const t = readFileSync(path.join(DIST, f), 'utf8')
-    if (/WebGLRenderer|three\.module|ShaderChunk/.test(t)) fails.push(`three symbols in an entry file: ${f}`)
-  }
-
-  // Fonts: the preloads in index.html, and every font file in dist.
+  // Fonts: exactly one file, Albert Sans, preloaded once.
   const preloads = [...indexHtml.matchAll(/<link rel="preload" href="\/([^"]+\.woff2)"/g)].map((m) => m[1])
-  const fontBytes = preloads.reduce((s, f) => s + raw(path.join(DIST, f)), 0)
-  add('fonts', `${preloads.length} preloaded woff2`, fontBytes, BUDGETS.fonts, { files: preloads })
-  if (preloads.length > BUDGETS.fontFiles) fails.push(`fonts: ${preloads.length} preloads, budget ${BUDGETS.fontFiles}`)
   const allFonts = walk(path.join(DIST, 'assets'), { exts: ['.woff2', '.woff', '.ttf', '.otf'] })
-  if (allFonts.length > BUDGETS.allFontFiles) fails.push(`fonts: ${allFonts.length} font files in dist; only Cinzel, EB Garamond (upright and italic) and Marcellus SC ship`)
-  for (const f of allFonts) {
-    if (!/\/(cinzel-latin-wght-normal|eb-garamond-latin-wght-normal|eb-garamond-latin-400-italic|marcellus-sc-latin-400-normal)-[\w-]+\.woff2$/.test(f)) fails.push(`fonts: unexpected font file ${path.basename(f)}`)
-    if (/mono/i.test(f)) fails.push(`fonts: a monospace file ships (${path.basename(f)}); v5 has none`)
-  }
-  for (const want of ['cinzel-latin-wght-normal', 'eb-garamond-latin-wght-normal']) if (!preloads.some((p) => p.includes(want))) fails.push(`fonts: ${want} is not preloaded`)
+  add('fonts', `${allFonts.length} font file(s)`, allFonts.reduce((s, f) => s + raw(f), 0), BUDGETS.fonts, { files: allFonts.map((f) => path.basename(f)) })
+  if (allFonts.length !== BUDGETS.fontFiles) fails.push(`fonts: ${allFonts.length} font files in dist; exactly one (Albert Sans) ships`)
+  for (const f of allFonts) if (!/\/albert-sans-latin-wght-normal-[\w-]+\.woff2$/.test(f)) fails.push(`fonts: unexpected font file ${path.basename(f)}`)
+  if (preloads.length !== 1 || !/albert-sans-latin-wght-normal/.test(preloads[0] || '')) fails.push(`fonts: expected exactly one preload, Albert Sans; found ${preloads.join(', ') || 'none'}`)
 
-  // The figure mesh and the posters.
-  for (const f of walk(path.join(DIST, 'assets'), { exts: ['.glb'] })) add('figure', path.basename(f), raw(f), BUDGETS.figure)
-  const posterDir = path.join(DIST, 'poster')
-  for (const name of ['frieze-light', 'frieze-light-m', 'frieze-dark', 'frieze-dark-m']) {
-    for (const [ext, budget] of [['avif', BUDGETS.posterAvif], ['webp', BUDGETS.posterWebp]]) {
-      const f = path.join(posterDir, `${name}.${ext}`)
-      if (!existsSync(f)) { fails.push(`poster missing: poster/${name}.${ext} (run npm run poster)`); continue }
-      add('poster', `${name}.${ext}`, raw(f), budget)
-    }
+  // Images: the grain tile is the only image the page paints; the share image and the icons sit beside it.
+  const imgDir = walk(path.join(DIST, 'img'))
+  if (imgDir.length !== 1 || path.basename(imgDir[0] || '') !== 'grain.png') fails.push(`dist/img must hold only grain.png, found ${imgDir.map((f) => path.relative(DIST, f)).join(', ') || 'nothing'}`)
+  const grain = path.join(DIST, 'img/grain.png')
+  if (existsSync(grain)) add('images', 'grain.png', raw(grain), BUDGETS.grain)
+  const og = path.join(DIST, 'og.jpg')
+  if (!existsSync(og)) fails.push('dist/og.jpg is missing (npm run og)')
+  else {
+    const { w, h } = jpegSize(readFileSync(og))
+    add('images', `og.jpg (${w}x${h})`, raw(og), BUDGETS.og)
+    if (w !== 1200 || h !== 630) fails.push(`og.jpg is ${w}x${h}; the share image is 1200 by 630`)
   }
-  // the pot's four stills (lazy: only the laid-out pot's, once the reader nears the belly)
-  for (const name of ['pot-light-in', 'pot-light-face', 'pot-dark-in', 'pot-dark-face']) {
-    const f = path.join(DIST, 'pot', `${name}.avif`)
-    if (!existsSync(f)) { fails.push(`pot still missing: pot/${name}.avif (run npm run poster -- --pot)`); continue }
-    add('poster', `${name}.avif`, raw(f), BUDGETS.potStill)
-  }
+  const cssText = allCss.map((f) => readFileSync(f, 'utf8')).join('\n') + indexHtml
+  const firstImgs = new Set([...cssText.matchAll(/url\(\s*["']?\/([^"')]+\.(?:png|svg|webp|avif|jpe?g))/g)].map((m) => m[1]))
+  for (const m of indexHtml.matchAll(/<img\b[^>]*\ssrc="\/([^"]+)"/g)) firstImgs.add(m[1])
+  const imgBytes = [...firstImgs].reduce((s, f) => s + (existsSync(path.join(DIST, f)) ? raw(path.join(DIST, f)) : (fails.push(`first-load image /${f} is not in dist`), 0)), 0)
+  add('images', `first-load images (${firstImgs.size})`, imgBytes, BUDGETS.images)
 
-  // Initial transfer: html + entry js + css (inlined, so inside the html) + the two preloaded fonts + the
-  // light desktop poster (the boot script preloads the one poster this visitor sees; both pictures are
-  // lazy, so it is the only image on the first paint) + favicon. Any eager <img> would count too.
-  const eagerImgs = [...indexHtml.matchAll(/<img\b[^>]*>/g)]
-    .map((m) => m[0])
-    .filter((tag) => !/loading="lazy"/.test(tag))
-    .map((tag) => (tag.match(/src="\/([^"]+)"/) || [])[1])
-    .filter((f) => f && existsSync(path.join(DIST, f)))
-  const firstPoster = path.join(DIST, 'poster/frieze-light.avif')
+  // Initial transfer: html (with its css), the entry, the font, the first-load images, the favicon.
   const initial =
     htmlGz +
     entryGz +
-    [...cssFiles].filter((f) => !indexHtml.includes(`data-href="/${f}"`)).reduce((s, f) => s + fileGz(path.join(DIST, f)), 0) +
-    fontBytes +
-    (existsSync(firstPoster) ? raw(firstPoster) : 0) +
-    eagerImgs.reduce((s, f) => s + raw(path.join(DIST, f)), 0) +
+    allFonts.reduce((s, f) => s + raw(f), 0) +
+    imgBytes +
     (existsSync(path.join(DIST, 'favicon.svg')) ? fileGz(path.join(DIST, 'favicon.svg')) : 0)
   add('total', 'initial transfer', initial, BUDGETS.initial)
 
@@ -185,6 +153,7 @@ export function measure() {
   const jsFiles = walk(DIST, { exts: ['.js'] })
   const htmlFiles = walk(DIST, { exts: ['.html'] })
   const BANNED = [
+    { re: /WebGLRenderer|three\.module|ShaderChunk/, name: 'three.js' },
     { re: /@react-three|useFrame\(/, name: 'react-three-fiber' },
     { re: /firestore|firebaseapp|initializeApp\(/i, name: 'Firebase' },
     { re: /mapbox/i, name: 'Mapbox' },
@@ -196,7 +165,7 @@ export function measure() {
     const text = readFileSync(f, 'utf8')
     for (const b of BANNED) if (b.re.test(text)) fails.push(`banned in dist: ${b.name} in ${path.relative(DIST, f)}`)
   }
-  for (const f of walk(DIST, { exts: ['.mp3', '.wav', '.mp4', '.mov', '.ogg', '.m4a', '.webm'] })) fails.push(`media file in dist: ${path.relative(DIST, f)}`)
+  for (const f of walk(DIST, { exts: ['.mp3', '.wav', '.mp4', '.mov', '.ogg', '.m4a', '.webm', '.glb', '.gltf', '.lottie'] })) fails.push(`media file in dist: ${path.relative(DIST, f)}`)
 
   // Third-party resources: anything the browser would fetch from another origin.
   const third = []
@@ -206,7 +175,7 @@ export function measure() {
       if (!/rel="canonical"/.test(m[0])) third.push(`${path.relative(DIST, f)}: ${m[0].slice(0, 100)}`)
     }
   }
-  for (const f of walk(path.join(DIST, 'assets'), { exts: ['.css'] })) {
+  for (const f of allCss) {
     const t = readFileSync(f, 'utf8')
     for (const m of t.matchAll(/url\(\s*['"]?(https?:)?\/\/[^)]+\)|@import\s+url\(\s*['"]?https?:/g)) third.push(`${path.relative(DIST, f)}: ${m[0].slice(0, 100)}`)
   }
@@ -234,7 +203,7 @@ export function printTable({ rows, fails }) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    const result = measure()
+    const result = await measure()
     printTable(result)
     mkdirSync(path.join(ROOT, '.build'), { recursive: true })
     writeFileSync(path.join(ROOT, '.build/budget.json'), JSON.stringify(result, null, 2))

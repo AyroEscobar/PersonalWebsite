@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'dist-ssr', '.build', 'tools/node_modules', 'og']),
+  globalIgnores(['dist', 'dist-ssr', '.build', 'tools/node_modules']),
   {
     files: ['src/**/*.{js,jsx}'],
     extends: [js.configs.recommended, reactHooks.configs['recommended-latest'], reactRefresh.configs.vite],
@@ -22,13 +22,7 @@ export default defineConfig([
     },
   },
   {
-    // The inline boot script is plain ES5 for <head>.
-    files: ['src/lib/boot-inline.js'],
-    languageOptions: { sourceType: 'script', ecmaVersion: 2015, globals: globals.browser },
-    rules: { 'no-empty': 'off', 'no-unused-vars': ['error', { caughtErrors: 'none' }] },
-  },
-  {
-    files: ['scripts/**/*.mjs', 'tools/*.mjs', '*.config.js', 'vite.config.js'],
+    files: ['scripts/**/*.mjs', 'tools/*.mjs', '*.config.js', 'vite.config.js', 'src/**/*.test.js'],
     extends: [js.configs.recommended],
     languageOptions: {
       ecmaVersion: 'latest',

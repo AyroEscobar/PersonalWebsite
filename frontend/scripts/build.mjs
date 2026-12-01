@@ -1,20 +1,21 @@
 #!/usr/bin/env node
 /*
-  build (PLAN.md 7, 11; `npm run build`, also what Vercel runs).
+  build (`npm run build`, also what Vercel runs).
 
     1  force a production build (the live site once shipped React's dev build)
     2  fix BUILD_SHA and BUILD_DATE once, so both builds and the stamp agree
-    3  check-content      (fails on unsourced copy, dashes, privacy, contrast)
-    4  vite build         client, with a manifest
-    5  vite build --ssr   src/entry-server.jsx into dist-ssr
-    6  prerender          dist/index.html, dist/kit/index.html, dist/404.html, CSP hash
-                          (the posters in public/poster are committed by `npm run poster`, run by hand)
-    7  budget             gzip budgets and banned code
-    8  tidy               manifest to .build/, dist-ssr removed
+    3  check-content      (fails on unsourced copy, dashes, privacy, banned words, contrast, the cringe list)
+    4  unit tests         the light's math (src/lib/field.test.js)
+    5  vite build         client, with a manifest
+    6  vite build --ssr   src/entry-server.jsx into dist-ssr
+    7  prerender          dist/index.html, dist/404.html, the CSP hashes
+    8  budget             gzip budgets and banned code
+    9  check-dist         the Still Air rules on what ships
+   10  tidy               manifest to .build/, dist-ssr removed
 
   Flags: --skip-check (only for debugging a broken check), --keep-ssr
 */
-import { execSync } from 'node:child_process'
+import { execSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,7 +27,7 @@ const t0 = Date.now()
 const step = (n) => console.log(`\nbuild: ${n}`)
 
 if (process.env.NODE_ENV && process.env.NODE_ENV !== 'production') {
-  console.warn(`build: NODE_ENV was "${process.env.NODE_ENV}" in the environment. Forcing production. (questions.md #26: remove it from the Vercel project env.)`)
+  console.warn(`build: NODE_ENV was "${process.env.NODE_ENV}" in the environment. Forcing production.`)
 }
 process.env.NODE_ENV = 'production'
 
@@ -49,20 +50,18 @@ const fail = (msg) => {
   process.exit(1)
 }
 
-// 3
+// 3, 4
 if (!args.has('--skip-check')) {
   step('check-content')
   const { checkContent } = await import('./check-content.mjs')
   const { errors } = await checkContent()
   if (errors.length) fail('check-content')
+  step('unit tests')
+  const t = spawnSync(process.execPath, ['--test', '--test-reporter=dot', 'src/lib/field.test.js'], { stdio: 'inherit' })
+  if (t.status !== 0) fail('unit tests')
 }
 
-// the first paint needs the committed posters (scripts/poster.mjs renders them from the real scene)
-for (const f of ['frieze-light.avif', 'frieze-light.webp', 'frieze-light-m.avif', 'frieze-light-m.webp', 'frieze-dark.avif', 'frieze-dark.webp', 'frieze-dark-m.avif', 'frieze-dark-m.webp', 'meta.json']) {
-  if (!existsSync(path.join(ROOT, 'public/poster', f))) fail(`public/poster/${f} is missing: run \`npm run poster\` after a build and commit public/poster`)
-}
-
-// 4, 5
+// 5, 6
 const { build } = await import('vite')
 step('vite build (client)')
 await build({ mode: 'production', logLevel: 'warn' }).catch((e) => fail(`vite client build: ${e.message}`))
@@ -80,18 +79,18 @@ await build({
   },
 }).catch((e) => fail(`vite ssr build: ${e.message}`))
 
-// 6
+// 7
 step('prerender')
 const { prerender } = await import('./prerender.mjs')
 const pr = await prerender().catch((e) => fail(e.message))
-console.log(`prerender: index.html ${pr.homeBytes} B, kit/index.html ${pr.kitBytes} B, 404.html ${pr.notFoundBytes} B, ${pr.hashes.length} inline script hash(es)`)
+console.log(`prerender: index.html ${pr.homeBytes} B, 404.html ${pr.notFoundBytes} B, ${pr.styles.length} inline style hash(es), ${pr.scripts.length} inline script hash(es)`)
 
-// 7
+// 8
 step('budget')
 const { measure, printTable } = await import('./budget.mjs')
 let result
 try {
-  result = measure()
+  result = await measure()
 } catch (e) {
   fail(e.message)
 }
@@ -99,7 +98,15 @@ printTable(result)
 mkdirSync(path.join(ROOT, '.build'), { recursive: true })
 writeFileSync(path.join(ROOT, '.build/budget.json'), JSON.stringify(result, null, 2))
 
-// 8: the manifest is for our scripts, not for visitors.
+// 9
+step('check-dist')
+const { checkDist } = await import('./check-dist.mjs')
+const dist = checkDist()
+for (const n of dist.notes) console.log(`check-dist: ${n}`)
+for (const f of dist.fails) console.error(`  ${f}`)
+if (!dist.fails.length) console.log('check-dist: ok, index.html and 404.html pass every Still Air rule')
+
+// 10: the manifest is for our scripts, not for visitors.
 const manifest = path.join(ROOT, 'dist/.vite/manifest.json')
 if (existsSync(manifest)) {
   renameSync(manifest, path.join(ROOT, '.build/manifest.json'))
@@ -108,4 +115,5 @@ if (existsSync(manifest)) {
 if (!args.has('--keep-ssr')) rmSync(path.join(ROOT, 'dist-ssr'), { recursive: true, force: true })
 
 if (result.fails.length) fail('budget')
+if (dist.fails.length) fail('check-dist')
 console.log(`\nbuild: ok in ${((Date.now() - t0) / 1000).toFixed(1)} s`)
