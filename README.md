@@ -1,13 +1,13 @@
 # ayroescobar.com
 
-My personal site. One page, prerendered, built around a night map of the Dallas highway grid: past work glows sodium, current work glows LED white, and you can ping the grid.
+My personal site. One page, prerendered, in "Still Air": a light page made of daylight. Pearl and white grounds with a hint of blue, graphite type, one steel accent, and a light that moves slowly behind still type. My name, what I'm building now (Esvo Technologies and Viaere), one line of background, and how to reach me.
 
 ## Stack
 
-- React 19.3, Vite 7, Tailwind 3.4
-- Prerendered with `react-dom/static`, so the page paints before any script runs
-- Raw WebGL2 for the one animated layer, lazy and optional; no three.js
-- Overpass and Overpass Mono, self-hosted variable fonts
+- React 19.3 and Vite 7, one plain stylesheet (`frontend/src/site/site.css`)
+- Prerendered with `react-dom/static`, so every word paints before any script runs
+- The light: CSS gradients for the first paint, then a 128 pixel 2D canvas that drifts the same picture (`frontend/src/lib/field.js`, unit tested), and a seeded grain tile. No WebGL, no photos, no video
+- Albert Sans, one self-hosted variable font file, preloaded
 - No cookies, no analytics, no third-party requests
 
 ## Run it
@@ -15,27 +15,26 @@ My personal site. One page, prerendered, built around a night map of the Dallas 
 ```bash
 cd frontend
 npm install
-npm run dev        # http://localhost:5173
-npm run build      # check-content, vite build, ssr build, prerender, budget
-npm run preview    # serves dist the way Vercel does (headers, 404, compression)
+npm run dev        # http://localhost:4852
+npm run build      # check-content, tests, vite build, ssr build, prerender, budget, check-dist
+npm run preview    # serves dist the way Vercel does (headers, CSP, 404, compression)
+npm run qa         # the full headless QA (npm run tools once first)
 ```
 
 ## How it holds together
 
 | Path | What lives there |
 |---|---|
-| `frontend/src/content/` | Every visible string, each one tagged with where the fact comes from |
-| `frontend/src/styles/tokens.css` | The palette, type scale and motion timings |
-| `frontend/src/lib/` | Store, render tiers, quiet mode, Plano clock, sun position, formatting |
-| `frontend/src/ui/` | Shared pieces: section contract, status chip, lazy mount, announcer |
-| `frontend/src/grid`, `hero`, `chrome`, `sections` | The map, the hero, the navigation and live panels, the sections |
-| `frontend/scripts/` | Build, prerender, content checks, budgets, image and OG pipelines, QA |
-| `frontend/tools/` | Local-only tooling (Lighthouse, axe, sharp, mapshaper); `npm run tools` |
+| `frontend/src/content/` | Every visible string, each one tagged with the fact it comes from |
+| `frontend/src/site/` | The page (`Page.jsx`), the stylesheet with every token, the live behaviour (`effects.js`), the two glyphs |
+| `frontend/src/lib/field.js` | The light: its weather per section, its drift, and the CSS picture it starts from |
+| `frontend/scripts/` | Build, prerender, content checks, budgets, the Still Air rules on dist, the share image, the grain, QA |
+| `frontend/tools/` | Local-only tooling (Lighthouse, axe, sharp); `npm run tools` |
 
-Rules are code, not good intentions. The build fails on copy with no source, en or em dashes, banned words, private details, off-palette colors, contrast under the floor, or a blown bundle budget. `npm run qa` in `frontend/` runs the full headless check: every route at 390, 768, 1440 and 1920, axe, keyboard order, reduced motion, Lighthouse and the bundle report (`npm run qa -- --fast` skips Lighthouse).
+Rules are code, not good intentions. The build fails on copy with no source, en or em dashes, banned or generic hero words, private details, off-palette colors, contrast under the floor, a bouncy curve, motion outside `prefers-reduced-motion: no-preference`, a blur on content, a second font, an image on the page, or a blown budget. `npm run qa` serves the build with its real headers and checks every width from 320 to 1920: no sideways scroll, the name on two lines, the horizon on the first screen, layout shift (also with the font held back 3 seconds), AA contrast measured on the real pixels, tap targets, the keyboard walk, axe, reduced motion, the light's cadence (15 draws a second only while it follows a scroll, then at most twice a second), and Lighthouse on mobile and desktop.
 
-Quiet mode (`?quiet`, or the `quiet` button) is the same page with the motion off and the contrast up.
+Under reduced motion the page is the same, still: the light is the CSS picture, every word is there at once, nothing animates.
 
 The page makes no sound: no audio files, no Web Audio, nothing that plays. QA fails if any of it shows up.
 
-Road data: US Census Bureau TIGER/Line 2024, public domain. Fonts: SIL Open Font License, licenses in `frontend/src/assets/fonts/`.
+Fonts: SIL Open Font License, licence in `frontend/src/assets/fonts/`. Everything else is listed in `frontend/CREDITS.md`.
