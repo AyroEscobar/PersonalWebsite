@@ -2,7 +2,7 @@
   Two ridgelines on the horizon: his mountain, without the figure or the boulder. Drawn by hand through a
   few points each (Catmull-Rom, written as cubic Beziers): viewBox 4800 by 200, the horizon line at y 200,
   a wide saddle in both at x 2400, where the dawn rises. Each point is written x,y. The page draws them as
-  one inline SVG (src/site/Page.jsx) and scripts/og.mjs draws them on the share image.
+  two inline SVGs (src/site/Page.jsx), each fading to nothing at the line, and scripts/og.mjs draws them on the share image.
 */
 
 // far and hazier (--ridge-far)

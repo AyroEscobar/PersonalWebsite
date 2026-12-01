@@ -28,12 +28,32 @@ export function Field() {
   )
 }
 
+/** The two ridgelines, each its own SVG (the far one taller), filled with a gradient that fades to
+ *  nothing at the horizon line so they dissolve into the valley mist. The stop colors come from site.css. */
 function Ridges() {
   return (
-    <svg className="ridges" viewBox="0 0 4800 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
-      <path className="rf" d={FAR} />
-      <path className="rn" d={NEAR} />
-    </svg>
+    <>
+      <svg className="ridge ridge-far" viewBox="0 0 4800 200" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="rg-far" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="200">
+            <stop className="sf" offset="0" stopOpacity="1" />
+            <stop className="sf" offset=".6" stopOpacity=".7" />
+            <stop className="sf" offset="1" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path fill="url(#rg-far)" d={FAR} />
+      </svg>
+      <svg className="ridge ridge-near" viewBox="0 0 4800 200" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="rg-near" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="200">
+            <stop className="sn" offset="0" stopOpacity="1" />
+            <stop className="sn" offset=".75" stopOpacity=".6" />
+            <stop className="sn" offset="1" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path fill="url(#rg-near)" d={NEAR} />
+      </svg>
+    </>
   )
 }
 
@@ -92,8 +112,8 @@ function Work() {
               <div className="pj-body">
                 <p className="line">{p.line}</p>
                 <p className="blurb">{p.blurb}</p>
+                <a className="tl go out" href={p.href} {...OUT}>{p.link}<ArrowOut /></a>
               </div>
-              <a className="tl go out" href={p.href} {...OUT}>{p.link}<ArrowOut /></a>
             </li>
           ))}
         </ul>

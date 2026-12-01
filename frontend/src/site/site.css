@@ -24,9 +24,11 @@
 
  /* ground and light. --sky is the darkest thing on the page (review 1 moved the floor on purpose, down
     from the old mist): it is the top of the dawn sky. Every ink holds AA on it. */
- --pearl:#F4F6F9;--white:#FFFFFF;--sky:#D2DBE6;--shell:#F7F4EE;
- /* the two ridgelines on the horizon: near, and far and hazier */
- --ridge-near:#DCE3EC;--ridge-far:#E8EDF3;
+ --pearl:#F4F6F9;--white:#FFFFFF;--sky:#D2DBE6;
+ /* the warm halo around the sun (the one warm color, never above 55% strength) */
+ --dawn:#F6E7D4;
+ /* the two ridgelines on the horizon, each fading to nothing at the line: near, and far and hazier */
+ --ridge-near:#CFD8E3;--ridge-far:#DFE6EE;
  /* ink (ink 3 darkened a step so labels hold 4.7:1 on the sky) */
  --ink:#1A1E26;--ink-2:#474E5B;--ink-3:#565D6A;
  /* the one accent */
@@ -78,24 +80,29 @@ body,p,li{text-wrap:pretty}
 .wrap{width:100%;max-width:calc(var(--max) + 2*var(--pad));margin-inline:auto;padding-inline:var(--pad)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-/* the light: dawn on the horizon. A sky of --sky, strongest at the top and almost gone at the horizon
-   line; a flat white glow lying on the line, a bloom rising from it, a small sun core with a ring of
-   warm shell. This is the hero row of src/lib/field.js (a test compares the strings), so the canvas
-   fades in over it without a pop; on a portrait screen the bloom sits behind the name. Then the moving
-   canvas, the haze that lifts to reveal the dawn, and the grain. */
-.field{position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;z-index:-1;pointer-events:none;overflow:hidden;background:linear-gradient(180deg,rgba(210,219,230,1) 0,rgba(210,219,230,.1) 93%),var(--pearl)}
+/* the light: dawn on the horizon. A sky of --sky, strongest at the top and still half there at the
+   horizon line, so the light shows against it; a soft sun disc half risen in the saddle, a warm --dawn
+   halo, a tight pool of light and a short glow on the line; two lit cloud streaks high in the sky. This
+   is the hero row of src/lib/field.js (a test compares the strings), so the canvas fades in over it
+   without a pop; on a phone the line is at half the screen and the sun centered. Then the moving canvas,
+   the haze that lifts to reveal the dawn, and the grain. */
+.field{position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;z-index:-1;pointer-events:none;overflow:hidden;background:linear-gradient(180deg,rgba(210,219,230,1) 0,rgba(210,219,230,.82) 55.8%,rgba(210,219,230,.7) 93%),var(--pearl)}
 .field::before{content:"";position:absolute;inset:0;background:
-  radial-gradient(9vmax 9vmax at 55% 93%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
-  radial-gradient(55vmax 3.85vmax at 55% 93%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
-  radial-gradient(20vmax 20vmax at 55% 93%,rgba(247,244,238,.45) 0,rgba(247,244,238,.333) 30%,rgba(247,244,238,.126) 62%,rgba(247,244,238,.027) 85%,rgba(247,244,238,0) 100%),
-  radial-gradient(80vmax 40vmax at 55% 93%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%)}
-@media (orientation:portrait){
- .field{background:linear-gradient(180deg,rgba(210,219,230,1) 0,rgba(210,219,230,.1) 77%),var(--pearl)}
+  radial-gradient(3vmax 3vmax at 55% 91.8%,rgba(255,255,255,1) 0,rgba(255,255,255,1) 55%,rgba(255,255,255,.45) 75%,rgba(255,255,255,0) 100%),
+  radial-gradient(30vmax 1.5vmax at 55% 92.4%,rgba(255,255,255,.6) 0,rgba(255,255,255,.444) 30%,rgba(255,255,255,.168) 62%,rgba(255,255,255,.036) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(12vmax 12vmax at 55% 91.8%,rgba(246,231,212,.55) 0,rgba(246,231,212,.407) 30%,rgba(246,231,212,.154) 62%,rgba(246,231,212,.033) 85%,rgba(246,231,212,0) 100%),
+  radial-gradient(42vmax 23.1vmax at 55% 93%,rgba(255,255,255,.42) 0,rgba(255,255,255,.3108) 30%,rgba(255,255,255,.1176) 62%,rgba(255,255,255,.0252) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(30vmax 1.5vmax at 70% 36%,rgba(255,255,255,.35) 0,rgba(255,255,255,.259) 30%,rgba(255,255,255,.098) 62%,rgba(255,255,255,.021) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(38vmax 1.9vmax at 30% 24%,rgba(255,255,255,.45) 0,rgba(255,255,255,.333) 30%,rgba(255,255,255,.126) 62%,rgba(255,255,255,.027) 85%,rgba(255,255,255,0) 100%)}
+@media (max-width:759.98px){
+ .field{background:linear-gradient(180deg,rgba(210,219,230,1) 0,rgba(210,219,230,.82) 30%,rgba(210,219,230,.7) 50%),var(--pearl)}
  .field::before{background:
-  radial-gradient(9vmax 9vmax at 62% 77%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
-  radial-gradient(55vmax 3.85vmax at 62% 77%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
-  radial-gradient(20vmax 20vmax at 62% 77%,rgba(247,244,238,.45) 0,rgba(247,244,238,.333) 30%,rgba(247,244,238,.126) 62%,rgba(247,244,238,.027) 85%,rgba(247,244,238,0) 100%),
-  radial-gradient(80vmax 40vmax at 62% 62%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%)}
+  radial-gradient(3vmax 3vmax at 50% 48.8%,rgba(255,255,255,1) 0,rgba(255,255,255,1) 55%,rgba(255,255,255,.45) 75%,rgba(255,255,255,0) 100%),
+  radial-gradient(16.5vmax 0.83vmax at 50% 49.4%,rgba(255,255,255,.6) 0,rgba(255,255,255,.444) 30%,rgba(255,255,255,.168) 62%,rgba(255,255,255,.036) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(12vmax 12vmax at 50% 48.8%,rgba(246,231,212,.55) 0,rgba(246,231,212,.407) 30%,rgba(246,231,212,.154) 62%,rgba(246,231,212,.033) 85%,rgba(246,231,212,0) 100%),
+  radial-gradient(23.1vmax 12.71vmax at 50% 50%,rgba(255,255,255,.42) 0,rgba(255,255,255,.3108) 30%,rgba(255,255,255,.1176) 62%,rgba(255,255,255,.0252) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(30vmax 1.5vmax at 70% 36%,rgba(255,255,255,.35) 0,rgba(255,255,255,.259) 30%,rgba(255,255,255,.098) 62%,rgba(255,255,255,.021) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(38vmax 1.9vmax at 30% 24%,rgba(255,255,255,.45) 0,rgba(255,255,255,.333) 30%,rgba(255,255,255,.126) 62%,rgba(255,255,255,.027) 85%,rgba(255,255,255,0) 100%)}
 }
 .field-c{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 .field-c.on{opacity:1}
@@ -129,28 +136,35 @@ h2{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.1;
 .lead{font-size:var(--t-lead);line-height:1.55;color:var(--ink-2);max-width:27.7em}
 .band{padding-block:var(--band)}
 
-/* hero: the name standing on the horizon line, the two ridgelines behind it, open sky above.
-   Under 1000px the hero is one column: the name, the line, then the two lines and the links under it. */
-.hero{position:relative;overflow:clip;min-height:100vh;min-height:100svh;display:grid;grid-template-rows:1fr auto auto auto auto;padding:var(--nav-h) 0 var(--s-6);--rh:16vh;--rh:16svh;--dawn-x:62%}
-@media (orientation:landscape){.hero{--dawn-x:55%}}
+/* hero. On a phone (under 760px) the horizon line is at half the screen: sky, the two ridgelines, the
+   sun and the saddle above it, the name hanging below it (the tops of its capitals 20px under the line),
+   then the two lines and the links. From 760px the name stands on the line; from 1000px the two lines
+   and the links sit beside it. */
+.hero{position:relative;overflow:clip;min-height:100vh;min-height:100svh;display:grid;grid-template-rows:calc(50vh - var(--nav-h)) auto auto auto auto 1fr;grid-template-rows:calc(50svh - var(--nav-h)) auto auto auto auto 1fr;padding:var(--nav-h) 0 var(--s-6);--rh:16vh;--rh:16svh;--rfh:30vh;--rfh:30svh;--dawn-x:50%}
 .hcopy,.horizon{display:contents}
-/* the E's stem sits on the column's edge; the A's foot hangs past it, as display type should. The
-   negative bottom margin puts the baseline of the second line on the horizon line. */
-.h1{grid-row:2;position:relative;z-index:1;margin:0 var(--pad) -.11em calc(var(--pad) - .08em);font-size:var(--t-name);font-weight:300;letter-spacing:-.045em;line-height:.92}
+/* the E's stem sits on the column's edge; the A's foot hangs past it, as display type should */
+.h1{grid-row:3;position:relative;z-index:1;margin:calc(20px - .1em) var(--pad) 0 calc(var(--pad) - .08em);font-size:var(--t-name);font-weight:300;letter-spacing:-.045em;line-height:.92}
 .h1 .l{display:block}
 .hz{position:relative;height:1px;overflow:hidden}
-.hero .hz{grid-row:3;z-index:1;margin-inline:var(--pad)}
+.hero .hz{grid-row:2;z-index:1;margin-inline:var(--pad)}
 .hz::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--hair-strong) 22%,var(--hair) 50%,var(--hair-strong) 78%,transparent)}
-.hside{grid-row:4;position:relative;z-index:1;margin:var(--s-4) var(--pad) 0}
+.hside{grid-row:4;position:relative;z-index:1;margin:var(--s-5) var(--pad) 0}
 .hside .sub{max-width:22em;font-size:var(--t-lead);line-height:1.5;color:var(--ink-2)}
 .hside .sub span{display:inline}
 .hlinks{display:flex;flex-wrap:wrap;column-gap:var(--s-6);margin-top:var(--s-2)}
 .notes{grid-row:5;position:relative;z-index:1;display:flex;justify-content:space-between;gap:var(--s-4);margin:var(--s-4) var(--pad) 0;font-size:var(--t-label);font-weight:500;letter-spacing:.01em;line-height:1.4;color:var(--ink-3)}
-/* his mountain, minus the figure and the boulder: two faint ridgelines whose saddle sits where the dawn
-   rises (src/lib/field.js DAWN_X: 62% of the width on a portrait screen, 55% on a landscape one). Sized by their height, so they keep their shape at every screen. */
-.ridges{position:absolute;grid-row:2/3;grid-column:1/-1;bottom:0;left:calc(var(--dawn-x) - var(--rh) * 12);width:calc(var(--rh) * 24);height:var(--rh);pointer-events:none}
-.ridges .rf{fill:var(--ridge-far)}
-.ridges .rn{fill:var(--ridge-near)}
+/* the line and the notes never take a pointer: the links above the line stay whole to hover and tap */
+.horizon,.hero .hz,.notes{pointer-events:none}
+/* his mountain, minus the figure and the boulder: two ridgelines whose saddle sits where the dawn rises
+   (src/lib/field.js DAWN_X: the middle of a phone, 55% of wider screens), each fading into the valley
+   mist at the line. A far, hazy range at 30% of the screen's height and a near one at 16%. On wider
+   screens they are sized by their height, so they keep their shape; on a phone they are drawn narrower,
+   so the peaks either side of the saddle are on the screen. */
+.ridge{position:absolute;grid-row:1/2;grid-column:1/-1;bottom:0;width:400vw;left:calc(var(--dawn-x) - 200vw);pointer-events:none}
+.ridge-far{height:var(--rfh)}
+.ridge-near{height:var(--rh)}
+.ridge .sf{stop-color:var(--ridge-far)}
+.ridge .sn{stop-color:var(--ridge-near)}
 
 /* what he builds now: two ventures between hairlines, set large; no boxes, no icons, no numbers */
 .projects{margin-top:var(--s-5);border-top:1px solid var(--hair)}
@@ -158,7 +172,7 @@ h2{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.1;
 .pj h3{font-size:var(--t-venture);font-weight:300;letter-spacing:-.04em;line-height:1.02;margin-left:-.06em}
 .pj .line{margin-top:var(--s-2);font-size:var(--t-lead);line-height:1.45;color:var(--ink);max-width:22em}
 .pj .blurb{margin-top:var(--s-2);max-width:31em}
-.pj .out{justify-self:start}
+.pj .out{margin-top:var(--s-4)}
 
 /* background: dense after spacious, a list on hairlines in tabular figures */
 .cv{margin-top:var(--s-5);border-top:1px solid var(--hair)}
@@ -189,6 +203,14 @@ h2{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.1;
 /* 1000 and up: the full layout */
 @media (min-width:760px){
  .links a:not(:last-child){display:inline-flex}
+ /* the name stands on the horizon line: the negative bottom margin puts its second baseline on it */
+ .hero{grid-template-rows:1fr auto auto auto auto;--dawn-x:55%}
+ .h1{grid-row:2;margin:0 var(--pad) -.11em calc(var(--pad) - .08em)}
+ .hero .hz{grid-row:3}
+ .hside{margin-top:var(--s-4)}
+ .ridge{grid-row:2/3}
+ .ridge-far{width:calc(var(--rfh) * 24);left:calc(var(--dawn-x) - var(--rfh) * 12)}
+ .ridge-near{width:calc(var(--rh) * 24);left:calc(var(--dawn-x) - var(--rh) * 12)}
 }
 @media (min-width:1000px){
  :root{--gap:40px;--nav-h:72px}
@@ -197,14 +219,15 @@ h2{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.1;
  .horizon{display:block;grid-row:3;position:relative;z-index:1}
  /* desktop: lighter and tighter, 260 at -.05em */
  .h1{grid-row:auto;grid-column:1/8;margin:0 0 -.11em -.08em;font-weight:260;letter-spacing:-.05em}
- .hside{grid-row:auto;grid-column:8/13;margin:0 0 -22px}
+ /* the links' baselines sit 16px above the line */
+ .hside{grid-row:auto;grid-column:8/13;margin:0 0 -6px}
  .hside .sub span{display:block}
  .hero .hz,.notes{margin-inline:0}
  .pj{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);row-gap:var(--s-5);padding:var(--s-7) 0 56px}
- .pj h3{grid-column:1/11;grid-row:1;align-self:last baseline}
- .pj .out{grid-column:11/13;grid-row:1;justify-self:end;align-self:last baseline}
- .pj .role{grid-column:1/5;grid-row:2}
- .pj-body{grid-column:5/11;grid-row:2}
+ /* the role on the name's baseline; the words and the link under the name */
+ .pj h3{grid-column:1/10;grid-row:1;align-self:last baseline}
+ .pj .role{grid-column:10/13;grid-row:1;justify-self:end;align-self:last baseline}
+ .pj-body{grid-column:1/9;grid-row:2}
  .pj .line{margin-top:0}
  .cv li{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);padding:18px 0}
  .cv .co{grid-column:1/5}
@@ -227,10 +250,12 @@ h2{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.1;
  html{scroll-behavior:smooth}
  /* the dawn starts low and dim, and the canvas raises it (src/lib/field.js drift(), at time 0) */
  .field::before{background:
-  radial-gradient(9vmax 9vmax at 55% 96%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
-  radial-gradient(55vmax 3.85vmax at 55% 93%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
-  radial-gradient(20vmax 20vmax at 55% 96%,rgba(247,244,238,.45) 0,rgba(247,244,238,.333) 30%,rgba(247,244,238,.126) 62%,rgba(247,244,238,.027) 85%,rgba(247,244,238,0) 100%),
-  radial-gradient(80vmax 40vmax at 55% 96%,rgba(255,255,255,.6) 0,rgba(255,255,255,.444) 30%,rgba(255,255,255,.168) 62%,rgba(255,255,255,.036) 85%,rgba(255,255,255,0) 100%)}
+  radial-gradient(3vmax 3vmax at 55% 94.8%,rgba(255,255,255,1) 0,rgba(255,255,255,1) 55%,rgba(255,255,255,.45) 75%,rgba(255,255,255,0) 100%),
+  radial-gradient(30vmax 1.5vmax at 55% 92.4%,rgba(255,255,255,.6) 0,rgba(255,255,255,.444) 30%,rgba(255,255,255,.168) 62%,rgba(255,255,255,.036) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(12vmax 12vmax at 55% 94.8%,rgba(246,231,212,.55) 0,rgba(246,231,212,.407) 30%,rgba(246,231,212,.154) 62%,rgba(246,231,212,.033) 85%,rgba(246,231,212,0) 100%),
+  radial-gradient(42vmax 23.1vmax at 55% 96%,rgba(255,255,255,.252) 0,rgba(255,255,255,.1865) 30%,rgba(255,255,255,.0706) 62%,rgba(255,255,255,.0151) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(30vmax 1.5vmax at 70% 36%,rgba(255,255,255,.35) 0,rgba(255,255,255,.259) 30%,rgba(255,255,255,.098) 62%,rgba(255,255,255,.021) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(38vmax 1.9vmax at 30% 24%,rgba(255,255,255,.45) 0,rgba(255,255,255,.333) 30%,rgba(255,255,255,.126) 62%,rgba(255,255,255,.027) 85%,rgba(255,255,255,0) 100%)}
  /* the light arrives over the still picture */
  .field-c{transition:opacity 1600ms var(--ease-out)}
  /* the name arrives, once, by line. Type barely moves; the light does the moving. */
@@ -264,12 +289,14 @@ h2{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.1;
  .nf .sub{animation:rise var(--d-4) var(--ease-settle) 180ms both}
  .nf .go{animation:rise var(--d-4) var(--ease-settle) 260ms both}
 }
-@media (prefers-reduced-motion:no-preference) and (orientation:portrait){
+@media (prefers-reduced-motion:no-preference) and (max-width:759.98px){
  .field::before{background:
-  radial-gradient(9vmax 9vmax at 62% 80%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
-  radial-gradient(55vmax 3.85vmax at 62% 77%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
-  radial-gradient(20vmax 20vmax at 62% 80%,rgba(247,244,238,.45) 0,rgba(247,244,238,.333) 30%,rgba(247,244,238,.126) 62%,rgba(247,244,238,.027) 85%,rgba(247,244,238,0) 100%),
-  radial-gradient(80vmax 40vmax at 62% 65%,rgba(255,255,255,.6) 0,rgba(255,255,255,.444) 30%,rgba(255,255,255,.168) 62%,rgba(255,255,255,.036) 85%,rgba(255,255,255,0) 100%)}
+  radial-gradient(3vmax 3vmax at 50% 51.8%,rgba(255,255,255,1) 0,rgba(255,255,255,1) 55%,rgba(255,255,255,.45) 75%,rgba(255,255,255,0) 100%),
+  radial-gradient(16.5vmax 0.83vmax at 50% 49.4%,rgba(255,255,255,.6) 0,rgba(255,255,255,.444) 30%,rgba(255,255,255,.168) 62%,rgba(255,255,255,.036) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(12vmax 12vmax at 50% 51.8%,rgba(246,231,212,.55) 0,rgba(246,231,212,.407) 30%,rgba(246,231,212,.154) 62%,rgba(246,231,212,.033) 85%,rgba(246,231,212,0) 100%),
+  radial-gradient(23.1vmax 12.71vmax at 50% 53%,rgba(255,255,255,.252) 0,rgba(255,255,255,.1865) 30%,rgba(255,255,255,.0706) 62%,rgba(255,255,255,.0151) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(30vmax 1.5vmax at 70% 36%,rgba(255,255,255,.35) 0,rgba(255,255,255,.259) 30%,rgba(255,255,255,.098) 62%,rgba(255,255,255,.021) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(38vmax 1.9vmax at 30% 24%,rgba(255,255,255,.45) 0,rgba(255,255,255,.333) 30%,rgba(255,255,255,.126) 62%,rgba(255,255,255,.027) 85%,rgba(255,255,255,0) 100%)}
 }
 /* The H1 starts at .01, not 0: Chrome ignores opacity 0 elements as LCP candidates. No blur: a headline
    blurring into focus is the stock reveal preset. */
