@@ -242,9 +242,23 @@ try {
     {
       const st = await page.eval(`(() => {
         const probe = (el) => { const s = document.createElement('span'); s.style.display = 'inline-block'; s.style.width = '0'; s.style.height = '0'; el.append(s); const y = s.getBoundingClientRect().bottom; s.remove(); return y }
-        return { line: document.querySelector('.hero .hz').getBoundingClientRect().top, name: probe(document.querySelector('.h1 .l2')), ridges: document.querySelector('.ridges').getBoundingClientRect().bottom }
+        const h1 = document.querySelector('.h1')
+        // the top of the capitals: the A's height in the H1's own face, measured on a canvas
+        const c = document.createElement('canvas').getContext('2d')
+        c.font = getComputedStyle(h1).fontWeight + ' ' + getComputedStyle(h1).fontSize + ' "Albert Sans"'
+        const cap = c.measureText('E').actualBoundingBoxAscent
+        const links = [...document.querySelectorAll('.hlinks a')].map((a) => { a.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = a.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height * 0.8); return !!(el && a.contains(el)) })
+        scrollTo({ top: 0, behavior: 'instant' })
+        return { line: document.querySelector('.hero .hz').getBoundingClientRect().top, base1: probe(h1.querySelector('.l1')), base2: probe(h1.querySelector('.l2')), cap, ridges: [...document.querySelectorAll('.ridge')].map((r) => r.getBoundingClientRect().bottom), links }
       })()`)
-      check('page', `${v.name}: Escobar stands on the horizon line, the ridgelines rise from it`, Math.abs(st.name - st.line) <= 2 && Math.abs(st.ridges - st.line) <= 1, `baseline ${st.name.toFixed(1)}, line ${st.line.toFixed(1)}, ridges ${st.ridges.toFixed(1)}`)
+      const ridgesOk = st.ridges.every((b) => Math.abs(b - st.line) <= 1)
+      if (v.width < 760) {
+        const capTop = st.base1 - st.cap
+        check('page', `${v.name}: the line at half the screen, the name hanging 20px under it, the ridgelines on it`, Math.abs(st.line / v.height - 0.5) <= 0.02 && Math.abs(capTop - st.line - 20) <= 3 && ridgesOk, `line ${st.line.toFixed(1)} of ${v.height}, capitals ${(capTop - st.line).toFixed(1)}px under it, ridges ${st.ridges.map((b) => b.toFixed(1)).join(' ')}`)
+      } else {
+        check('page', `${v.name}: Escobar stands on the horizon line, the ridgelines rise from it`, Math.abs(st.base2 - st.line) <= 2 && ridgesOk, `baseline ${st.base2.toFixed(1)}, line ${st.line.toFixed(1)}, ridges ${st.ridges.map((b) => b.toFixed(1)).join(' ')}`)
+      }
+      check('page', `${v.name}: both hero links take the pointer over their whole box`, st.links.every(Boolean), JSON.stringify(st.links))
     }
     check('page', `${v.name}: the light arrived (canvas shown)`, first.canvas === '1', `opacity ${first.canvas}`)
     for (const id of ['work', 'background', 'contact']) {
@@ -347,7 +361,23 @@ try {
         const q = (p) => L[Math.floor((L.length - 1) * p)]
         const hist = { min: L[0], p1: q(0.01), p50: q(0.5), p99: q(0.99), max: L.at(-1) }
         R.measurements[`dawnHistogram${v.name}`] = hist
-        check('dawn', `${v.name}: the first screen's background spans 40 levels or more (p1 to p99 at least 34)`, hist.max - hist.min >= 40 && hist.p99 - hist.p1 >= 34, JSON.stringify(hist))
+        // the light is concentrated in the sun now, so the spread of the bulk is narrower than the range
+        check('dawn', `${v.name}: the first screen's background spans 40 levels or more (p1 to p99 at least 20)`, hist.max - hist.min >= 40 && hist.p99 - hist.p1 >= 20, JSON.stringify(hist))
+        // the sun you can see: the disc white, the air 60px above it 236 at most, the ends of the horizon 228
+        // at most (each read as the mean of a few pixels, so the grain does not decide it)
+        const d = v.dpr || 1
+        const geo = await page.eval(`(() => ({ line: document.querySelector('.hero .hz').getBoundingClientRect().top, x: innerWidth * (innerWidth < 760 ? 0.5 : 0.55), w: innerWidth, h: innerHeight }))()`)
+        const W = geo.w * d
+        const px = (x, y) => { let s = 0, n = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const k = ((Math.round(y * d) + j) * W + Math.round(x * d) + i) * 3; s += 0.2126 * data[k] + 0.7152 * data[k + 1] + 0.0722 * data[k + 2]; n++ } return s / n }
+        const sy = geo.line - 0.012 * geo.h
+        let disc = 0
+        for (let j = -12; j <= 12; j += 3) for (let i = -12; i <= 12; i += 3) disc = Math.max(disc, px(geo.x + i, sy + j))
+        let ring = 0
+        for (let a = 20; a <= 160; a += 5) ring = Math.max(ring, px(geo.x + 60 * Math.cos((a * Math.PI) / 180), sy - 60 * Math.sin((a * Math.PI) / 180)))
+        const ends = [px(6, geo.line - 4), px(geo.w - 7, geo.line - 4)]
+        const sun = { disc: +disc.toFixed(1), ring60: +ring.toFixed(1), ends: ends.map((e) => +e.toFixed(1)) }
+        R.measurements[`dawnSun${v.name}`] = sun
+        check('dawn', `${v.name}: a sun you can see (disc 250 or more, the air 60px away 236 at most, the ends of the horizon 228 at most)`, disc >= 250 && ring <= 236 && ends.every((e) => e <= 228), JSON.stringify(sun))
       }
       for (const at of ['top', 'work', 'background', 'contact', 'end']) {
         if (at === 'end') await page.eval('window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })')
