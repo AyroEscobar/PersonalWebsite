@@ -339,7 +339,7 @@ try {
       return out;
     })()`
     const HIDE = `(() => { const s = document.createElement('style'); s.id = 'qa-hide'; s.textContent = '*{color:transparent!important;text-decoration-color:transparent!important;caret-color:transparent!important}'; document.head.append(s); })()`
-    for (const v of [{ name: 'm390', width: 390, height: 844, dpr: 2, mobile: true }, { name: 'd1440', width: 1440, height: 900 }]) {
+    for (const v of [{ name: 'm390', width: 390, height: 844, dpr: 2, mobile: true }, { name: 'd1440', width: 1440, height: 900 }, { name: 'd1280', width: 1280, height: 800, dawnOnly: true }, { name: 'd1920', width: 1920, height: 1080, dawnOnly: true }]) {
       const page = await open(v)
       await page.send('Page.setBypassCSP', { enabled: true })
       await page.goto(`${url}/`, { settle: 0 })
@@ -363,21 +363,83 @@ try {
         R.measurements[`dawnHistogram${v.name}`] = hist
         // the light is concentrated in the sun now, so the spread of the bulk is narrower than the range
         check('dawn', `${v.name}: the first screen's background spans 40 levels or more (p1 to p99 at least 20)`, hist.max - hist.min >= 40 && hist.p99 - hist.p1 >= 20, JSON.stringify(hist))
-        // the sun you can see: the disc white, the air 60px above it 236 at most, the ends of the horizon 228
-        // at most (each read as the mean of a few pixels, so the grain does not decide it)
+        // where the sun is: the middle of a phone; from 1000px the middle of the column beside the name (the
+        // canvas measures the same point); between them 55%. Each pixel read is the mean of a 3 by 3 block, so
+        // the grain does not decide it.
         const d = v.dpr || 1
-        const geo = await page.eval(`(() => ({ line: document.querySelector('.hero .hz').getBoundingClientRect().top, x: innerWidth * (innerWidth < 760 ? 0.5 : 0.55), w: innerWidth, h: innerHeight }))()`)
+        const geo = await page.eval(`(() => {
+          const side = document.querySelector('.hside').getBoundingClientRect()
+          const w = document.documentElement.clientWidth
+          const x = innerWidth < 760 ? w * 0.5 : innerWidth < 1000 ? w * 0.55 : side.left + side.width / 2
+          let text = 0
+          const walk = document.createTreeWalker(document.querySelector('.hside'), NodeFilter.SHOW_TEXT)
+          for (let n; (n = walk.nextNode()); ) { const range = document.createRange(); range.selectNodeContents(n); for (const r of range.getClientRects()) if (r.height > 2) text = Math.max(text, r.bottom) }
+          const peaks = []
+          // the ridgelines' top edge every 4px, so the rows below read the sky alone
+          const top = new Array(Math.ceil(w / 4) + 1).fill(1e9)
+          for (const cls of ['ridge-near', 'ridge-far']) {
+            const path = document.querySelector('.' + cls + ' path')
+            const m = path.getScreenCTM()
+            const len = path.getTotalLength()
+            const pts = []
+            for (let k = 0; k <= 4000; k++) { const p = path.getPointAtLength((len * k) / 4000); pts.push({ x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f }) }
+            for (const p of pts) { const i = Math.round(p.x / 4); if (i >= 0 && i < top.length) top[i] = Math.min(top[i], p.y) }
+            const line = document.querySelector('.hero .hz').getBoundingClientRect().top
+            const found = []
+            for (let k = 8; k < pts.length - 8; k++) {
+              const p = pts[k]
+              if (p.x < 24 || p.x > w - 24 || p.y > line - 12) continue
+              if (pts.slice(k - 8, k + 9).every((q) => q.y >= p.y)) found.push(p)
+            }
+            found.sort((a, b) => a.y - b.y)
+            for (const p of found.slice(0, 3)) peaks.push({ ridge: cls.slice(6), x: p.x, y: p.y })
+          }
+          return { line: document.querySelector('.hero .hz').getBoundingClientRect().top, x, w, h: innerHeight, text, peaks, top }
+        })()`)
         const W = geo.w * d
-        const px = (x, y) => { let s = 0, n = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const k = ((Math.round(y * d) + j) * W + Math.round(x * d) + i) * 3; s += 0.2126 * data[k] + 0.7152 * data[k + 1] + 0.0722 * data[k + 2]; n++ } return s / n }
+        const at = (x, y, j = 0, i = 0) => ((Math.round(y * d) + j) * W + Math.round(x * d) + i) * 3
+        const px = (x, y) => { let s = 0, n = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const k = at(x, y, j, i); s += 0.2126 * data[k] + 0.7152 * data[k + 1] + 0.0722 * data[k + 2]; n++ } return s / n }
+        const warmth = (x, y) => { let s = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const k = at(x, y, j, i); s += data[k] - data[k + 2] } return s / 9 }
         const sy = geo.line - 0.012 * geo.h
+        const around = (r, a0, a1, f) => { let m = -1e9; for (let a = a0; a <= a1; a += 5) m = Math.max(m, f(geo.x + r * Math.cos((a * Math.PI) / 180), sy - r * Math.sin((a * Math.PI) / 180))); return m }
         let disc = 0
         for (let j = -12; j <= 12; j += 3) for (let i = -12; i <= 12; i += 3) disc = Math.max(disc, px(geo.x + i, sy + j))
-        let ring = 0
-        for (let a = 20; a <= 160; a += 5) ring = Math.max(ring, px(geo.x + 60 * Math.cos((a * Math.PI) / 180), sy - 60 * Math.sin((a * Math.PI) / 180)))
-        const ends = [px(6, geo.line - 4), px(geo.w - 7, geo.line - 4)]
-        const sun = { disc: +disc.toFixed(1), ring60: +ring.toFixed(1), ends: ends.map((e) => +e.toFixed(1)) }
-        R.measurements[`dawnSun${v.name}`] = sun
-        check('dawn', `${v.name}: a sun you can see (disc 250 or more, the air 60px away 236 at most, the ends of the horizon 228 at most)`, disc >= 250 && ring <= 236 && ends.every((e) => e <= 228), JSON.stringify(sun))
+        if (v.width < 760) {
+          // the phone's sun (unchanged since review 2): the air 60px away 236 at most, the ends of the
+          // horizon 228 at most
+          const ring = around(60, 20, 160, px)
+          const ends = [px(6, geo.line - 4), px(geo.w - 7, geo.line - 4)]
+          const sun = { disc: +disc.toFixed(1), ring60: +ring.toFixed(1), ends: ends.map((e) => +e.toFixed(1)) }
+          R.measurements[`dawnSun${v.name}`] = sun
+          check('dawn', `${v.name}: a sun you can see (disc 250 or more, the air 60px away 236 at most, the ends of the horizon 228 at most)`, disc >= 250 && ring <= 236 && ends.every((e) => e <= 228), JSON.stringify(sun))
+        } else {
+          // review 3: a warm sun in open sky over a glowing horizon, the ridges darker than the sky behind them
+          let warm = -99
+          for (let r = 15; r <= 45; r += 5) warm = Math.max(warm, around(r, 20, 160, warmth))
+          const air = around(120, 45, 135, px)
+          const haloTop = sy - 0.08 * Math.min(Math.max(geo.w, geo.h), 1440)
+          const clear = haloTop - geo.text
+          const rows = []
+          for (let k = 0; k < 10; k++) {
+            const y = ((k + 0.5) * geo.line) / 10
+            let s = 0, n = 0
+            for (let x = 4; x < geo.w - 4; x += 8) if (y < geo.top[Math.round(x / 4)] - 4) { s += px(x, y); n++ }
+            rows.push(+(s / n).toFixed(1))
+          }
+          const peaks = geo.peaks.map((p) => ({ ridge: p.ridge, x: Math.round(p.x), ridgeLum: +px(p.x, p.y + 4).toFixed(1), skyLum: +px(p.x, p.y - 8).toFixed(1) })).map((p) => ({ ...p, below: +(p.skyLum - p.ridgeLum).toFixed(1) }))
+          const sun = { x: Math.round(geo.x), disc: +disc.toFixed(1), warmRB: +warm.toFixed(1), air120: +air.toFixed(1), haloClear: Math.round(clear), rows, peaks }
+          R.measurements[`dawnSun${v.name}`] = sun
+          check('dawn', `${v.name}: a warm white sun (disc 250 or more, red at least 10 over blue in the ring, the air 120px above 242 at most)`, disc >= 250 && warm >= 10 && air <= 242, JSON.stringify({ disc: sun.disc, warmRB: sun.warmRB, air120: sun.air120 }))
+          check('dawn', `${v.name}: the sun's halo stays 24px or more clear of the copy beside the name`, clear >= 24, `${Math.round(clear)}px`)
+          check('dawn', `${v.name}: the sky (above the ridgelines) climbs from about 216 at the top to about 240 at the line`, rows[0] <= 222 && rows[9] >= 236 && rows.every((r, k) => k === 0 || r >= rows[k - 1] - 1.5), rows.join(' '))
+          // review 3 measures this at 1440; at the other widths the far peak sits a level higher in the sky
+          const floor = v.width === 1440 ? 15 : 14.5
+          check('dawn', `${v.name}: the ridgelines' peaks stand ${floor} levels or more below what is right above them`, peaks.length > 1 && peaks.every((p) => p.below >= floor), JSON.stringify(peaks))
+        }
+      }
+      if (v.dawnOnly) {
+        await close(page, 'pixels')
+        continue
       }
       for (const at of ['top', 'work', 'background', 'contact', 'end']) {
         if (at === 'end') await page.eval('window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })')
