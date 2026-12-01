@@ -13,7 +13,7 @@
 
   Under reduced motion only the nav backing runs; the light is the still CSS picture.
 */
-import { SECTIONS, distance, drift, easeToward, paint, rowAt, sectionState } from '../lib/field.js'
+import { HORIZON, RAMP, SECTIONS, distance, drift, easeToward, paint, rowAt, sectionState } from '../lib/field.js'
 
 const DRAW_MS = 66 // at most 15 draws a second while the light follows a scroll
 const IDLE_MS = 700 // once it has caught up, the slow drift is drawn this often
@@ -115,7 +115,12 @@ function startLight() {
   if (!field || !canvas || !ctx) return () => {}
 
   const sections = SECTIONS.map((id) => document.getElementById(id)).filter(Boolean)
+  const line = document.querySelector('.hero .hz')
+  const portraitQ = matchMedia('(orientation: portrait)')
   let anchors = [0]
+  // the hero's horizon line, as a fraction of the viewport at the top of the page: the dawn sits on it
+  let hy = HORIZON
+  let portrait = portraitQ.matches
   function measure() {
     const y = scrollY
     const vh = innerHeight
@@ -129,6 +134,8 @@ function startLight() {
       anchors[anchors.length - 1] = Math.min(anchors.at(-1), max)
       for (let i = 1; i < anchors.length; i++) anchors[i] = Math.max(anchors[i], anchors[i - 1])
     }
+    if (line) hy = Math.min(1, Math.max(0.3, (line.getBoundingClientRect().top + y) / vh))
+    portrait = portraitQ.matches
   }
 
   let W = 0
@@ -157,7 +164,8 @@ function startLight() {
   const row = () => (sections.length > 1 ? rowAt(scrollY + innerHeight / 2, anchors) : 0)
   measure()
   size()
-  let state = sectionState(row())
+  const target = () => sectionState(row(), hy, portrait)
+  let state = target()
   let t = 0
   let last = 0
   let timer = 0
@@ -175,14 +183,15 @@ function startLight() {
     const now = performance.now()
     t += last ? Math.min(now - last, 1200) / 1000 : 0
     last = now
-    const target = sectionState(row())
-    state = easeToward(state, target)
+    const goal = target()
+    state = easeToward(state, goal)
     draw(drift(state, t))
     if (!shown) {
       shown = true
       canvas.classList.add('on')
     }
-    schedule(distance(state, target) > SETTLED ? DRAW_MS : IDLE_MS)
+    // the dawn's first seconds move on their own, so they are drawn at the full rate
+    schedule(distance(state, goal) > SETTLED || t < RAMP ? DRAW_MS : IDLE_MS)
   }
   /** A scroll cuts an idle wait short, so the light follows at 15 draws a second until it catches up. */
   const onScroll = () => {
