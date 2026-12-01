@@ -1,12 +1,12 @@
 # ayroescobar.com
 
-My personal site. One page, prerendered, in "Still Air": a light page made of daylight. Pearl and white grounds with a hint of blue, graphite type, one steel accent, and a light that moves slowly behind still type. My name, what I'm building now (Esvo Technologies and Viaere), one line of background, and how to reach me.
+My personal site. One page, prerendered, in "Still Air": a light page made of daylight. Dawn on the horizon: a pale blue sky over pearl, my name standing on the horizon line in front of two faint ridgelines, graphite type, one steel accent, and a light that rises once and keeps drifting behind still type. What I'm building now (Esvo Technologies and Viaere), a short list of background, and how to reach me.
 
 ## Stack
 
 - React 19.3 and Vite 7, one plain stylesheet (`frontend/src/site/site.css`)
 - Prerendered with `react-dom/static`, so every word paints before any script runs
-- The light: CSS gradients for the first paint, then a 128 pixel 2D canvas that drifts the same picture (`frontend/src/lib/field.js`, unit tested), and a seeded grain tile. No WebGL, no photos, no video
+- The light: CSS gradients for the first paint, then a 128 pixel 2D canvas that paints the same picture pixel by pixel and lets the dawn rise and drift (`frontend/src/lib/field.js`, unit tested), and a seeded grain tile. The ridgelines are one inline SVG. No WebGL, no photos, no video
 - Albert Sans, one self-hosted variable font file, preloaded
 - No cookies, no analytics, no third-party requests
 
