@@ -173,9 +173,10 @@ export function checkDist() {
     if (/prefers-color-scheme/.test(clean)) fail('dist CSS has a prefers-color-scheme rule (light only)')
 
     const TOKEN_RGB = new Set([
-      'f4f6f9', 'ffffff', 'e4e9f0', 'f7f4ee', // pearl, white, mist, shell
-      '1a1e26', '474e5b', '5f6673', '2a303b', // ink, ink 2, ink 3, ink hover
-      '34587c', '7a8290', // steel, rule-ui
+      'f4f6f9', 'ffffff', 'd2dbe6', 'f7f4ee', // pearl, white, sky, shell
+      'dce3ec', 'e8edf3', // the near and the far ridgeline
+      '1a1e26', '474e5b', '565d6a', // ink, ink 2, ink 3
+      '34587c', // steel
       '000000', // only as fully transparent ("transparent" minifies to #0000)
     ])
     const NAMED = /(?<![-\w])(black|white|red|green|blue|gray|grey|silver|navy|teal|purple|orange|yellow|pink|aqua|fuchsia|lime|maroon|olive)(?![-\w])/i

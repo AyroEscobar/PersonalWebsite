@@ -178,24 +178,17 @@ export const WRONG_LINKEDIN_RE = /ayro-escobar/i
 export const LINKEDIN_OK = 'https://www.linkedin.com/in/ayroescobar/'
 
 /*
-  Palette pairs (src/site/site.css :root). Grounds: white, pearl, the darkest place the light reaches
-  (mist at 90% over pearl, #E6EAF1) and the raised surface (white at 78% over that ground). The floors:
-  4.5 for text, 3 for the focus ring and the rule under links in a sentence.
+  Palette pairs (src/site/site.css :root). Grounds: white, pearl, the near ridgeline, and --sky, the
+  darkest thing on the page (the top of the dawn sky at full strength; review 1 moved the floor there
+  from #E4E9F0 on purpose). Text can pass over any of them, so every ink holds its floor on all four:
+  7 for the name and headings, 4.5 for body, labels and links, 3 for the focus ring.
 */
-export const DERIVED_GROUNDS = (t) => {
-  const field = over(hexToRgb(t.mist), hexToRgb(t.pearl), 0.9)
-  return { field, pane: over([255, 255, 255], field, 0.78) }
-}
+export const DERIVED_GROUNDS = () => ({})
 const pair = (fg, bg, min, kind) => ({ fg, bg, min, kind })
-export const CONTRAST_RULES = [
-  ...['white', 'pearl', 'field', 'pane'].flatMap((bg) => [
-    pair('ink', bg, 7, 'headings and the name'),
-    pair('ink-2', bg, 4.5, 'body and leads'),
-    pair('ink-3', bg, 4.5, 'labels and notes'),
-    pair('steel', bg, 4.5, 'links on hover and focus'),
-    pair('steel', bg, 3, 'the focus ring'),
-  ]),
-  pair('white', 'ink', 7, 'the primary button'),
-  pair('white', 'ink-hover', 7, 'the primary button on hover'),
-  pair('rule-ui', 'pane', 3, 'the rule under links in a sentence'),
-]
+export const CONTRAST_RULES = ['white', 'pearl', 'ridge-near', 'sky'].flatMap((bg) => [
+  pair('ink', bg, 7, 'headings and the name'),
+  pair('ink-2', bg, 4.5, 'body and leads'),
+  pair('ink-3', bg, 4.5, 'labels and notes'),
+  pair('steel', bg, 4.5, 'links on hover and focus'),
+  pair('steel', bg, 3, 'the focus ring'),
+])
