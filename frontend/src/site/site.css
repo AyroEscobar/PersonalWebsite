@@ -128,7 +128,8 @@ h2,.statement{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-
 /* hero: the name on the grid, resting just above the horizon, open sky above it */
 .hero{min-height:100vh;min-height:100svh;display:grid;grid-template-rows:1fr auto var(--s-7) auto;padding:var(--nav-h) 0 var(--s-6)}
 .hcopy{grid-row:2}
-.h1{font-size:var(--t-name);font-weight:300;letter-spacing:-.045em;line-height:.92;margin-left:-.04em}
+/* the E's stem sits on the column's edge; the A's foot hangs past it, as display type should */
+.h1{font-size:var(--t-name);font-weight:300;letter-spacing:-.045em;line-height:.92;margin-left:-.08em}
 .h1 .l{display:block}
 .hside .sub{margin-top:var(--s-5);max-width:22em;font-size:var(--t-lead);line-height:1.5;color:var(--ink-2)}
 .hside .sub span{display:block}
@@ -141,7 +142,7 @@ h2,.statement{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-
 /* what he builds now: two entries between hairlines, no boxes, no icons, no numbers */
 .projects{margin-top:var(--s-5);border-top:1px solid var(--hair)}
 .pj{display:grid;row-gap:var(--s-4);padding:28px 0 var(--s-6);border-bottom:1px solid var(--hair)}
-.pj h3{font-size:var(--t-h3);font-weight:300;letter-spacing:-.03em;line-height:1.05}
+.pj h3{font-size:var(--t-h3);font-weight:300;letter-spacing:-.03em;line-height:1.05;margin-left:-.05em}
 .pj .role{margin-top:var(--s-3)}
 .pj .line{font-size:var(--t-lead);line-height:1.45;color:var(--ink);max-width:22em}
 .pj .blurb{margin-top:var(--s-2);max-width:31em}
@@ -220,6 +221,10 @@ h2,.statement{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-
 }
 @media (max-width:359.98px){
  .notes{flex-direction:column;align-items:flex-start;gap:var(--s-1)}
+}
+/* a short window (a phone on its side, or 400% zoom): the nav scrolls away instead of covering a third of it */
+@media (max-height:420px){
+ .nav{position:absolute}
 }
 
 /* motion: everything that moves, and only when motion is allowed */
