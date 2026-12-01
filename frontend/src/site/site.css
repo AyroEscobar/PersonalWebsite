@@ -1,0 +1,270 @@
+/* ayroescobar.com v6 "Still Air" (Nov 30, 2026). The system built the same day for esvotech.com
+   (PLAN-V8-ETHEREAL, with the fixes from its taste, copy and motion reviews), carried over to a person:
+   a light page made of daylight, pearl and white grounds with a hint of blue, graphite type, graphite
+   hairlines, one steel accent, motion like slow weather. Light only. One font, self-hosted
+   (frontend/CREDITS.md); no third-party request. One stylesheet, imported once by src/main.jsx.
+   Every animation and transition lives in the one prefers-reduced-motion: no-preference block at the
+   end; outside it the page has no motion at all. */
+
+@font-face{font-family:'Albert Sans';font-style:normal;font-weight:100 900;font-display:swap;
+ src:url('../assets/fonts/albert-sans-latin-wght-normal.woff2') format('woff2')}
+/* Measures are in em, never ch: ch is the width of the 0 in whichever face is showing, so a ch measure
+   re-wraps when the font arrives. Albert Sans's 0 is .629em at weight 400 and .620em at 300. */
+/* Arial with Albert Sans's metrics (unitsPerEm 1000, typo ascent 950, descent 250, no line gap; widths
+   measured from the real file against Arial: 2.6% wider at weight 300, 3.9% at 400 and up), so lines
+   break at the same words before and after the font arrives. */
+@font-face{font-family:'Albert Sans Fallback';src:local('Arial'),local('ArialMT');font-weight:100 349;
+ size-adjust:102.6%;ascent-override:92.59%;descent-override:24.37%;line-gap-override:0%}
+@font-face{font-family:'Albert Sans Fallback';src:local('Arial'),local('ArialMT');font-weight:350 900;
+ size-adjust:103.9%;ascent-override:91.43%;descent-override:24.06%;line-gap-override:0%}
+
+:root{
+ color-scheme:light;
+
+ /* ground and light */
+ --pearl:#F4F6F9;--white:#FFFFFF;--mist:#E4E9F0;--shell:#F7F4EE;
+ /* ink */
+ --ink:#1A1E26;--ink-2:#474E5B;--ink-3:#5F6673;--ink-hover:#2A303B;
+ /* the one accent */
+ --steel:#34587C;
+ /* lines */
+ --rule-ui:#7A8290;
+ --hair:rgba(26,30,38,.10);--hair-strong:rgba(26,30,38,.16);
+ /* surfaces */
+ --pane:rgba(255,255,255,.78);--nav-back:rgba(244,246,249,.92);--select:rgba(52,88,124,.16);
+
+ /* type */
+ --font:'Albert Sans','Albert Sans Fallback',ui-sans-serif,system-ui,sans-serif;
+ --t-name:clamp(4rem,24vw,11rem);
+ --t-h2:clamp(1.875rem,1.3rem + 2.2vw,3.25rem);
+ --t-h3:clamp(1.75rem,1.1rem + 2.2vw,2.75rem);
+ --t-lead:clamp(1.0625rem,1rem + .35vw,1.3125rem);
+ --t-body:1rem;
+ --t-ui:.9375rem;
+ --t-label:.875rem;
+ --t-micro:.8125rem;
+
+ /* space, layout, radii, shadow */
+ --s-1:4px;--s-2:8px;--s-3:12px;--s-4:16px;--s-5:24px;--s-6:32px;--s-7:48px;--s-8:64px;--s-9:96px;--s-10:128px;
+ --pad:clamp(20px,5vw,72px);--max:1200px;--band:clamp(56px,10vw,144px);--gap:24px;--nav-h:60px;
+ --r-pill:999px;--r-pane:20px;--r-focus:8px;
+ --shadow-pane:inset 0 1px 0 rgba(255,255,255,.9),0 24px 60px -32px rgba(26,30,38,.16);
+ --shadow-btn:inset 0 1px 0 rgba(255,255,255,.16);
+
+ /* motion */
+ --ease-settle:cubic-bezier(.22,1,.36,1);
+ --ease-out:cubic-bezier(.25,1,.5,1);
+ --ease-inout:cubic-bezier(.65,0,.35,1);
+ --d-1:150ms;--d-2:300ms;--d-3:500ms;--d-4:900ms;--d-5:1200ms;
+}
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--pearl);scroll-padding-top:88px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{font-family:var(--font);font-size:var(--t-body);font-weight:400;line-height:1.6;color:var(--ink-2);font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0}
+svg,canvas{display:block}
+ul,ol{list-style:none}
+h1,h2,h3{color:var(--ink);text-wrap:balance}
+body,p,li{text-wrap:pretty}
+/* short centered lines and the short lines beside the name balance, so no line ends on a lone word */
+.hside .sub,.csub,.nf .sub,.pj .line{text-wrap:balance}
+::selection{background:var(--select);color:var(--ink)}
+:focus-visible{outline:2px solid var(--steel);outline-offset:3px}
+.tl:focus-visible,.mark:focus-visible{border-radius:var(--r-focus)}
+.wrap{width:100%;max-width:calc(var(--max) + 2*var(--pad));margin-inline:auto;padding-inline:var(--pad)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* the light: a sky that is mist at the top, white light lying on the horizon, a dome of light behind
+   the words, mist in the upper corners. This is the hero row of src/lib/field.js at time 0 (a test
+   compares the two strings), so the canvas fades in over it without a pop. Then the moving canvas, the
+   haze that lifts once on load, and the grain. */
+.field{position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;z-index:-1;pointer-events:none;overflow:hidden;background:linear-gradient(180deg,rgba(228,233,240,.9) 0,rgba(228,233,240,.65) 100%),var(--pearl)}
+.field::before{content:"";position:absolute;inset:0;background:
+  radial-gradient(50vmax 5vmax at 50% 93%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(62vmax 31vmax at 50% 95%,rgba(255,255,255,1) 0,rgba(255,255,255,.74) 30%,rgba(255,255,255,.28) 62%,rgba(255,255,255,.06) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(30vmax 25.5vmax at 70% 24%,rgba(255,255,255,.8) 0,rgba(255,255,255,.592) 30%,rgba(255,255,255,.224) 62%,rgba(255,255,255,.048) 85%,rgba(255,255,255,0) 100%),
+  radial-gradient(62vmax 49.6vmax at 0% 0%,rgba(228,233,240,.95) 0,rgba(228,233,240,.703) 30%,rgba(228,233,240,.266) 62%,rgba(228,233,240,.057) 85%,rgba(228,233,240,0) 100%),
+  radial-gradient(56vmax 44.8vmax at 100% 0%,rgba(228,233,240,.85) 0,rgba(228,233,240,.629) 30%,rgba(228,233,240,.238) 62%,rgba(228,233,240,.051) 85%,rgba(228,233,240,0) 100%)}
+.field-c{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.field-c.on{opacity:1}
+.field-haze{position:absolute;inset:0;opacity:0;background:radial-gradient(90vmax 70vmax at 45% 55%,rgba(228,233,240,.9) 0,rgba(228,233,240,.62) 45%,rgba(228,233,240,0) 100%)}
+.field::after{content:"";position:absolute;inset:0;background:url("/img/grain.png") 0 0/128px 128px;opacity:.035}
+
+/* skip link */
+.skip{position:absolute;left:var(--pad);top:-64px;z-index:30;display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:var(--r-pill);background:var(--white);color:var(--ink);border:1px solid var(--hair-strong);font-size:var(--t-ui);font-weight:500}
+.skip:focus{top:8px}
+
+/* nav: the name, and the three sections (Contact alone under 760px) */
+.nav{position:fixed;top:0;left:0;right:0;z-index:20;height:var(--nav-h);border-bottom:1px solid transparent}
+.nav.solid{background-color:var(--nav-back);border-bottom-color:var(--hair);-webkit-backdrop-filter:blur(20px) saturate(1.1);backdrop-filter:blur(20px) saturate(1.1)}
+.nav-in{height:100%;display:flex;align-items:center;justify-content:space-between;gap:var(--s-4)}
+.mark{display:inline-flex;align-items:center;min-height:44px;font-size:1.0625rem;font-weight:500;letter-spacing:-.012em;line-height:1;color:var(--ink);white-space:nowrap}
+.links{display:flex;gap:var(--s-6)}
+.links a{display:inline-flex;align-items:center;min-height:44px;font-size:var(--t-ui);line-height:1}
+.links a:not(:last-child){display:none}
+
+/* text links: ink 2, steel with a 1px underline on hover and focus */
+.tl{color:var(--ink-2);text-decoration-line:underline;text-decoration-thickness:1px;text-decoration-color:transparent;text-underline-offset:4px}
+.tl:hover,.tl:focus-visible{color:var(--steel);text-decoration-color:currentColor}
+/* a link out: the label and a small arrow pointing up and away */
+.out{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.out .arr{width:14px;height:14px}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:52px;padding:0 26px;border:0;border-radius:var(--r-pill);font-family:inherit;font-size:var(--t-ui);font-weight:500;letter-spacing:-.005em;line-height:1;white-space:nowrap;cursor:pointer}
+.btn.pri{background:var(--ink);color:var(--white);box-shadow:var(--shadow-btn)}
+.btn.pri:hover{background:var(--ink-hover)}
+.btn.sec{background:transparent;color:var(--ink);border:1px solid rgba(26,30,38,.22)}
+.btn.sec:hover{background:var(--white);border-color:rgba(26,30,38,.32)}
+.arr{width:16px;height:16px;flex:none}
+
+/* type */
+.label{font-size:var(--t-label);font-weight:500;letter-spacing:.01em;line-height:1.4;color:var(--ink-3)}
+h2,.statement{font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.1;color:var(--ink)}
+.lead{font-size:var(--t-lead);line-height:1.55;color:var(--ink-2);max-width:27.7em}
+.band{padding-block:var(--band)}
+
+/* hero: the name on the grid, resting just above the horizon, open sky above it */
+.hero{min-height:100vh;min-height:100svh;display:grid;grid-template-rows:1fr auto var(--s-7) auto;padding:var(--nav-h) 0 var(--s-6)}
+.hcopy{grid-row:2}
+.h1{font-size:var(--t-name);font-weight:300;letter-spacing:-.045em;line-height:.92;margin-left:-.04em}
+.h1 .l{display:block}
+.hside .sub{margin-top:var(--s-5);max-width:22em;font-size:var(--t-lead);line-height:1.5;color:var(--ink-2)}
+.hside .sub span{display:block}
+.ctas{margin-top:28px;display:flex;flex-wrap:wrap;gap:var(--s-3)}
+.horizon{grid-row:4}
+.hz{position:relative;height:1px;overflow:hidden}
+.hz::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--hair-strong) 22%,var(--hair) 50%,var(--hair-strong) 78%,transparent)}
+.notes{display:flex;justify-content:space-between;gap:var(--s-4);margin-top:var(--s-3);font-size:var(--t-label);font-weight:500;letter-spacing:.01em;line-height:1.4;color:var(--ink-3)}
+
+/* what he builds now: two entries between hairlines, no boxes, no icons, no numbers */
+.projects{margin-top:var(--s-5);border-top:1px solid var(--hair)}
+.pj{display:grid;row-gap:var(--s-4);padding:28px 0 var(--s-6);border-bottom:1px solid var(--hair)}
+.pj h3{font-size:var(--t-h3);font-weight:300;letter-spacing:-.03em;line-height:1.05}
+.pj .role{margin-top:var(--s-3)}
+.pj .line{font-size:var(--t-lead);line-height:1.45;color:var(--ink);max-width:22em}
+.pj .blurb{margin-top:var(--s-2);max-width:31em}
+.pj .out{margin-top:var(--s-2);font-size:var(--t-ui);font-weight:500;color:var(--ink)}
+
+/* background: one statement and one line */
+.bhead{display:grid;row-gap:var(--s-5);margin-top:var(--s-5)}
+.bhead .statement{max-width:17em}
+
+/* contact: his question, the address on the one raised surface, his two profiles */
+.close{text-align:center}
+.close h2{margin-inline:auto;max-width:14em}
+.csub{margin:var(--s-4) auto 0;max-width:22.6em}
+.pane{max-width:720px;margin:var(--s-6) auto 0;text-align:left;padding:20px 20px 16px;background:var(--pane);border:1px solid var(--hair);border-radius:var(--r-pane);box-shadow:var(--shadow-pane)}
+.addr{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s-2) var(--s-3);margin-top:var(--s-1)}
+.mail{display:inline-flex;align-items:center;min-height:44px;font-size:clamp(1.375rem,1rem + 1.6vw,2.25rem);font-weight:300;letter-spacing:-.025em;line-height:1.15;color:var(--ink);text-underline-offset:6px}
+.copy{height:44px;padding:0 18px;min-width:88px}
+.also{display:flex;justify-content:center;gap:var(--s-6);margin-top:var(--s-4)}
+.also a{font-size:var(--t-ui);font-weight:500;color:var(--ink)}
+
+/* footer */
+.footer{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+.footer .frow{display:grid;grid-template-columns:1fr;gap:var(--s-5);padding-block:var(--s-6)}
+.fbrand p{font-size:var(--t-label);color:var(--ink-3)}
+.fnav,.fcontact{display:flex;flex-wrap:wrap;column-gap:var(--s-5)}
+.fnav a,.fcontact a,.fbase a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;font-size:var(--t-ui)}
+.fbase{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--s-4);padding-top:20px;border-top:1px solid var(--hair);font-size:var(--t-micro);letter-spacing:.01em;line-height:1.5;color:var(--ink-3)}
+.fbase a{font-size:var(--t-micro);color:var(--ink-3)}
+
+/* 404 */
+.nf{min-height:100vh;min-height:100svh;display:grid;align-items:center;padding:calc(var(--nav-h) + var(--s-7)) 0 var(--s-9)}
+.nfcopy{text-align:center}
+.nf h1{margin-inline:auto;max-width:10em;font-size:var(--t-h2);font-weight:300;letter-spacing:-.028em;line-height:1.08}
+.nf .sub{margin:20px auto 32px;max-width:25.2em;font-size:var(--t-lead);line-height:1.55}
+
+/* 480 and up */
+@media (min-width:480px){
+ .pane{padding:28px 32px 24px}
+}
+/* 760 and up: the three sections in the nav, two columns where noted */
+@media (min-width:760px){
+ .links a:not(:last-child){display:inline-flex}
+ .pj{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);padding:var(--s-7) 0 52px}
+ .pj-head{grid-column:1/6}
+ .pj-body{grid-column:6/13}
+ .footer .frow{grid-template-columns:1fr auto;align-items:start;row-gap:var(--s-5);padding-block:var(--s-7)}
+ .fbrand{grid-column:1/-1}
+ .fcontact{justify-content:flex-end}
+ .fbase{display:grid;grid-template-columns:1fr auto 1fr;column-gap:var(--s-6)}
+ .fbase p:last-child{justify-self:end}
+}
+/* 1000 and up: the full layout */
+@media (min-width:1000px){
+ :root{--gap:40px;--nav-h:72px}
+ .hero{grid-template-rows:1fr auto var(--s-8) auto}
+ .hcopy{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:end}
+ .h1{grid-column:1/8}
+ .hside{grid-column:8/13;padding-bottom:.6em}
+ .hside .sub{margin-top:0}
+ .pj-head{grid-column:1/6}
+ .pj-body{grid-column:7/13}
+ .bhead{grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap);align-items:last baseline}
+ .bhead .statement{grid-column:1/8}
+ .bhead .lead{grid-column:8/13}
+ .footer .frow{grid-template-columns:1fr auto 1fr;align-items:center}
+ .fbrand{grid-column:auto}
+ .fnav{justify-content:center}
+ .fnav,.fcontact{column-gap:var(--s-6)}
+}
+@media (min-width:1280px){
+ :root{--t-body:1.0625rem}
+}
+@media (max-width:479.98px){
+ .btn{height:48px;padding:0 22px}
+ .copy{height:44px}
+}
+@media (max-width:359.98px){
+ .notes{flex-direction:column;align-items:flex-start;gap:var(--s-1)}
+}
+
+/* motion: everything that moves, and only when motion is allowed */
+@media (prefers-reduced-motion:no-preference){
+ html{scroll-behavior:smooth}
+ /* the light arrives over the still picture */
+ .field-c{transition:opacity 1600ms var(--ease-out)}
+ /* the name arrives, once, by line. Type barely moves; the light does the moving. */
+ .h1 .l{animation:arrive var(--d-4) var(--ease-settle) both}
+ .h1 .l2{animation-delay:90ms}
+ /* the hero follows */
+ .hside .sub{animation:rise var(--d-4) var(--ease-settle) 180ms both}
+ .hside .ctas{animation:rise var(--d-4) var(--ease-settle) 260ms both}
+ .horizon .notes{animation:rise var(--d-4) var(--ease-settle) 420ms both}
+ /* the horizon draws from the center */
+ .horizon .hz::before{animation:draw 1600ms var(--ease-inout) 300ms both}
+ /* the haze lifts once, so the light clears behind still type */
+ .field-haze{animation:lift 2400ms var(--ease-settle) both}
+ /* the nav backing */
+ .nav{transition:background-color var(--d-2) var(--ease-out),border-color var(--d-2) var(--ease-out)}
+ /* heading blocks below the first screen fade in, once, by opacity alone (the type does not travel) */
+ .rv{transition:opacity var(--d-4) var(--ease-settle)}
+ .rv.pre{opacity:0}
+ .rv.run{will-change:opacity}
+ .rv.d1{transition-delay:70ms}.rv.d2{transition-delay:140ms}.rv.d3{transition-delay:210ms}.rv.d4{transition-delay:280ms}.rv.d5{transition-delay:350ms}
+ .rv.now{transition:none}
+ /* buttons: color on hover, the arrow nudges 3px, a press settles to .98 */
+ .btn{transition:background-color var(--d-1) var(--ease-out),border-color var(--d-1) var(--ease-out),transform 100ms var(--ease-out)}
+ .btn .arr,.out .arr{transition:transform var(--d-2) var(--ease-out)}
+ .btn:hover .arr{transform:translateX(3px)}
+ .out:hover .arr{transform:translate(2px,-2px)}
+ .btn:active{transform:scale(.98)}
+ /* links */
+ .tl{transition:color var(--d-1) var(--ease-out),text-decoration-color var(--d-1) var(--ease-out)}
+ /* the copy button's word changes in place */
+ .copy span{animation:fade var(--d-2) var(--ease-out)}
+ /* the 404 */
+ .nf h1{animation:arrive var(--d-4) var(--ease-settle) both}
+ .nf .sub{animation:rise var(--d-4) var(--ease-settle) 180ms both}
+ .nf .btn{animation:rise var(--d-4) var(--ease-settle) 260ms both}
+}
+/* The H1 starts at .01, not 0: Chrome ignores opacity 0 elements as LCP candidates. No blur: a headline
+   blurring into focus is the stock reveal preset. */
+@keyframes arrive{from{opacity:.01;transform:translateY(6px)}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes draw{from{transform:scaleX(0)}}
+@keyframes fade{from{opacity:0}}
+@keyframes lift{from{opacity:1}to{opacity:0}}
