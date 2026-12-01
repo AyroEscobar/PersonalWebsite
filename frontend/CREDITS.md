@@ -12,7 +12,7 @@ One Latin woff2 file, self-hosted in `src/assets/fonts/` with its licence text b
 
 ## Art
 
-No photograph, video, 3D model or traced image ships. The light behind the page is CSS gradients and a 128 pixel canvas drawn by the site's own code (`src/lib/field.js`, `src/site/effects.js`). The two ridgelines on the horizon are an inline SVG drawn by hand for this site (`src/site/Page.jsx`).
+No photograph, video, 3D model or traced image ships. The light behind the page is CSS gradients and a 128 pixel canvas drawn by the site's own code (`src/lib/field.js`, `src/site/effects.js`). The two ridgelines on the horizon are inline SVGs drawn by hand for this site (`src/site/ridges.js`, `src/site/Page.jsx`).
 
 | File | What | Source | Licence |
 |---|---|---|---|
