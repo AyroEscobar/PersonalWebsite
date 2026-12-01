@@ -7,31 +7,26 @@
     3  a `verbatim` item that does not match his quote in facts.json
     4  a duplicate content id
     5  an en or em dash anywhere in src, index.html or public (fonts and binaries excepted)
-    6  a banned word (voice.md)
+    6  a banned word (voice.md, and the generic hero words of the Still Air cringe list), "small" within
+       three words of Esvo, company or team
     7  a privacy denylist term or proximity rule, an EIN or phone shape
     8  an age spelled out anywhere in src ("twenty", "20 years", "I'm 20"): the age is read from the
        one AGE constant in src/content/constants.js (identity-age); "Onto what's next." not exactly once
-    9  a palette pair under its contrast floor in either theme (rules.mjs CONTRAST_RULES); text on
-       the clay (the neck, the theme line) under its floor against the darkest and the lightest
-       pixel the poster script measured under it on the real render, per theme (meta.json
-       extremes); and every visible text line measured on the real composite at 1440, 390, 768 and
-       1920, at p 0, 0.3, 0.56, 0.8 and 1, in both themes (meta.json composite,
-       scripts/lib/composite.mjs): 4.5:1, 3:1 large. The light poster composite's mean luminance
-       is 0.09 or more; the dark poster has a non-empty alpha.
-   10  an off-palette color literal (#hex or rgb() in CSS and JSX; three's 0x literals are the
-       scene's own), or a cut effect (scanlines, glitch, chamfers, cursor replacement) in src
-   11  an import of @react-three, framer-motion, firebase or react-router anywhere; an import of
-       three or three/addons anywhere but src/scene/
-   12  backdrop-filter anywhere (v5 has no glass); SVG noise or displacement anywhere
-   13  a monospace face anywhere: --mono is the label stack (tokens.css), used only by the scene
-       controls and the kit captions; <code>, <kbd>, <samp>, <pre> never
+    9  a palette pair under its floor (rules.mjs CONTRAST_RULES): every ink on white, pearl, the darkest
+       place the light reaches and the raised surface; white on the graphite button
+   10  an off-palette color literal (#hex or rgb() in CSS and JSX: only the tokens in src/site/site.css),
+       or a cut effect (scanlines, glitch, chamfers, cursor replacement, blend modes) in src
+   11  an import of three, @react-three, framer-motion, firebase or react-router anywhere
+   12  backdrop-filter outside the one nav rule; SVG noise or displacement anywhere
+   13  a monospace face anywhere
    14  a keyframe or transition that animates backdrop-filter, box-shadow or filter
-   15  --white, --clay or --clay-lit used as a text colour (the disk, the clay and its highlight)
+   15  the Still Air cringe list in the stylesheet: conic gradients, gradient text, hidden cursors,
+       uppercase, italics, dark-mode rules, ch measures, text under 13px; in src, no pointer, wheel or
+       touch move listeners, no style attributes and no HTML string sinks
    16  the wrong LinkedIn slug anywhere in src, public or index.html; the real profile missing from
        src/content/constants.js
-   17  the composition out of step: src/scene/comp.js (BOX: aspect, foot point) against
-       --room-aspect, --foot-x and --foot-y in tokens.css, and the poster sizes in
-       src/hero/Frieze.jsx against the frames the scene renders
+   17  the page out of step: the H1's lines must join to his name, and the light's weather
+       (src/lib/field.js SECTIONS) must follow the sections in page order
 
   facts.json and the denylist live outside the public repo. When either is missing (on Vercel)
   those checks are skipped with a warning.
@@ -41,13 +36,13 @@
 import { readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { COMPOSITE_VIEWS, COMPOSITE_PS } from './lib/composite.mjs'
 import {
   BANNED,
-  COMPOSITE_RULES,
   CONTRAST_RULES,
   DASH_RE,
+  DERIVED_GROUNDS,
   PRIVATE_SHAPES,
+  SMALL_NEAR,
   contrast,
   hexToRgb,
   loadDenylist,
@@ -154,18 +149,19 @@ export async function checkContent({ quiet = false } = {}) {
   // Banned words in content strings.
   for (const v of visible) {
     for (const re of BANNED) if (re.test(v.text)) err(`${v.at}: banned word ${re} in "${v.text.slice(0, 70)}"`)
+    if (SMALL_NEAR.test(v.text)) err(`${v.at}: "small" next to Esvo, company or team in "${v.text.slice(0, 70)}" (never call Esvo small)`)
   }
 
-  // ---------- 5, 6, 7, 10 to 15: every source text file ----------
+  // ---------- 5, 6, 7, 10 to 16: every source text file ----------
   const textExts = ['.js', '.jsx', '.mjs', '.css', '.html', '.svg', '.txt', '.xml', '.json', '.md']
   const files = [
-    ...walk(path.join(ROOT, 'src'), { exts: textExts, skip: ['src/assets/fonts', 'src/assets/figure'] }),
+    ...walk(path.join(ROOT, 'src'), { exts: textExts, skip: ['src/assets/fonts'] }),
     ...walk(path.join(ROOT, 'public'), { exts: textExts }),
     path.join(ROOT, 'index.html'),
   ].filter((f) => existsSync(f))
 
-  const tokensCss = readFileSync(path.join(ROOT, 'src/styles/tokens.css'), 'utf8')
-  const tokens = readTokens(tokensCss)
+  const siteCss = readFileSync(path.join(ROOT, 'src/site/site.css'), 'utf8')
+  const tokens = readTokens(siteCss)
   const tokenHex = new Set(Object.values(tokens).map((h) => h.toUpperCase()))
   const tokenRgb = new Set(Object.values(tokens).map((h) => hexToRgb(h).join(',')))
 
@@ -176,11 +172,21 @@ export async function checkContent({ quiet = false } = {}) {
     { re: /feTurbulence|feDisplacementMap/, name: 'SVG noise or displacement' },
     { re: /corner-shape\s*:/, name: 'chamfered corners' },
     { re: /cursor\s*:\s*url\(/, name: 'cursor replacement' },
-    { re: /mix-blend-mode\s*:/, name: 'mix-blend-mode (never on a full-viewport layer)' },
+    { re: /mix-blend-mode\s*:/, name: 'mix-blend-mode (the grain is a plain tile)' },
     { re: /\bmatrix rain\b|katakana|\bscanline\b|\bnetrunner\b|\bjack in\b|access granted|initializing/i, name: 'cringe-list vocabulary' },
   ]
-  const BANNED_IMPORTS = /from\s+['"](@react-three\/[\w-]+|framer-motion|motion\/react|firebase(\/[\w-]+)?|react-router(-dom)?)['"]|import\(\s*['"](@react-three|framer-motion|firebase|react-router)/
-  const THREE_IMPORT = /from\s+['"]three(\/[\w./-]+)?['"]|import\(\s*['"]three/
+  // the Still Air cringe list, in the stylesheet
+  const CSS_CRINGE = [
+    [/conic-gradient/i, 'a conic gradient'],
+    [/background-clip\s*:\s*text/i, 'gradient text'],
+    [/cursor\s*:\s*none/i, 'a hidden cursor'],
+    [/text-transform\s*:\s*uppercase/i, 'uppercase text'],
+    [/prefers-color-scheme/i, 'a dark-mode rule (light only)'],
+    [/font-style\s*:\s*italic/i, 'italics'],
+    [/:\s*[^;{}]*\b\d*\.?\d+ch\b/, 'a ch measure (it re-wraps when the font arrives; use em)'],
+  ]
+  const BANNED_IMPORTS = /from\s+['"](three(\/[\w./-]+)?|@react-three\/[\w-]+|framer-motion|motion\/react|firebase(\/[\w-]+)?|react-router(-dom)?)['"]|import\(\s*['"](three|@react-three|framer-motion|firebase|react-router)/
+  let backdropRules = 0
 
   for (const file of files) {
     const text = readFileSync(file, 'utf8')
@@ -204,6 +210,8 @@ export async function checkContent({ quiet = false } = {}) {
         const m = text.match(re)
         if (m) err(`${r}:${where(text, m.index)}: banned word "${m[0]}"`)
       }
+      const small = text.match(SMALL_NEAR)
+      if (small) err(`${r}:${where(text, small.index)}: "small" next to Esvo, company or team ("${small[0]}")`)
     }
 
     if (deny) {
@@ -212,35 +220,28 @@ export async function checkContent({ quiet = false } = {}) {
         if (m) err(`${r}:${where(text, m.index)}: denylist term (see ${DENYLIST_PATH})`)
       }
     }
-    for (const s of shapes) {
-      const m = text.match(s.re)
-      if (m) err(`${r}:${where(text, m.index)}: ${s.name}`)
+    for (const sh of shapes) {
+      const m = text.match(sh.re)
+      if (m) err(`${r}:${where(text, m.index)}: ${sh.name}`)
     }
 
-    // 8: the age comes from one constant (Ayro asked for it on the hero, Thu Oct 15, 2026), so a
-    // birthday is a one-line change; a spelled-out age anywhere else in src goes stale unseen
+    // 8: the age comes from one constant (Ayro asked for it, Thu Oct 15, 2026), so a birthday is a
+    // one-line change; a spelled-out age anywhere else in src goes stale unseen
     if (r.startsWith('src/') && r !== 'src/content/constants.js') {
       const m = text.match(/\btwenty\b|\b\d{2} years\b|\b\d{2}[ -]year[ -]old\b|\bI['’]?m \d{2}\b|\bI am \d{2}\b/i)
       if (m) err(`${r}:${where(text, m.index)}: an age ("${m[0]}"); read it from AGE in src/content/constants.js`)
     }
 
     if (isCode && r.startsWith('src/')) {
-      const isTokenFile = /src\/styles\/(tokens|print)\.css$/.test(r)
-      if (!isTokenFile) {
-        for (const m of text.matchAll(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])/g)) {
-          const hex = m[0].length === 4 ? '#' + [...m[0].slice(1)].map((c) => c + c).join('') : m[0]
-          if (!tokenHex.has(hex.toUpperCase())) err(`${r}:${where(text, m.index)}: off-palette color ${m[0]} (use a token)`)
-        }
-        // CSS and JSX only: the scene's shaders and canvas gradients (src/scene) are not UI colour
-        if (!r.startsWith('src/scene/')) {
-          for (const m of text.matchAll(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/g)) {
-            const c = `${m[1]},${m[2]},${m[3]}`
-            if (!tokenRgb.has(c) && c !== '0,0,0' && c !== '255,255,255') err(`${r}:${where(text, m.index)}: off-palette color ${m[0]})`)
-          }
-        }
+      for (const m of text.matchAll(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])/g)) {
+        const hex = m[0].length === 4 ? '#' + [...m[0].slice(1)].map((c) => c + c).join('') : m[0]
+        if (!tokenHex.has(hex.toUpperCase())) err(`${r}:${where(text, m.index)}: off-palette color ${m[0]} (use a token)`)
+      }
+      for (const m of text.matchAll(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/g)) {
+        const c = `${m[1]},${m[2]},${m[3]}`
+        if (!tokenRgb.has(c) && c !== '255,255,255') err(`${r}:${where(text, m.index)}: off-palette color ${m[0]})`)
       }
       for (const c of CUT_EFFECTS) {
-        if (c.allow?.test(r)) continue
         const m = text.match(c.re)
         if (m) err(`${r}:${where(text, m.index)}: cut effect, ${c.name}`)
       }
@@ -250,46 +251,58 @@ export async function checkContent({ quiet = false } = {}) {
         .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
         .replace(/(^|\s)\/\/.*$/gm, (c) => c.replace(/[^\n]/g, ' '))
 
-      // 12: v5 has no glass, so no backdrop-filter anywhere
-      {
-        const m = code.match(/(^|[\s;{'"`])(-webkit-)?backdrop-filter\s*:|backdropFilter|setProperty\(\s*['"](-webkit-)?backdrop-filter/)
-        if (m) err(`${r}:${where(text, m.index)}: backdrop-filter (v5 has no glass)`)
+      // 12: one glass rule, the nav once scrolled (with its -webkit- twin); never from a script
+      if (r.endsWith('.css')) {
+        for (const m of code.matchAll(/([^{}]*)\{([^{}]*)\}/g)) if (/(^|[\s;{])backdrop-filter\s*:/.test(m[2])) backdropRules++
+      } else {
+        const m = code.match(/backdrop-filter|backdropFilter/)
+        if (m) err(`${r}:${where(text, m.index)}: backdrop-filter from a script`)
       }
 
-      // 13: no monospace face ships. --mono is the label stack (tokens.css), used by the kit captions;
-      // never a monospace family, never <code>, <kbd>, <samp>, <pre>.
+      // 13: no monospace face ships
       {
-        const allowMono = /^src\/styles\/(tokens|components|kit)\.css$/.test(r)
-        const m = code.match(/\bmonospace\b|\bfont-mono\b|Geist Mono|ui-monospace|var\(--mono\)|<(code|kbd|samp|pre)[\s>]/)
-        if (m && !(allowMono && m[0] === 'var(--mono)')) err(`${r}:${where(text, m.index)}: monospace (${m[0].trim()}); no monospace face ships`)
+        const m = code.match(/\bmonospace\b|\bfont-mono\b|ui-monospace|var\(--mono\)|<(code|kbd|samp|pre)[\s>]/)
+        if (m) err(`${r}:${where(text, m.index)}: monospace (${m[0].trim()}); no monospace face ships`)
       }
 
-
-      // 11: three only in the scene chunk; the rest never
+      // 11: the removed dependencies, never imported
       const imp = code.match(BANNED_IMPORTS)
       if (imp) err(`${r}:${where(text, imp.index)}: removed dependency imported (${imp[0]})`)
-      const three = code.match(THREE_IMPORT)
-      if (three && !r.startsWith('src/scene/')) err(`${r}:${where(text, three.index)}: three imported outside src/scene/ (the entry never loads three; DESIGN.md 3.1)`)
+
+      // 15: nothing reads the pointer or takes over the scroll; no style attributes (CSP), no HTML sinks
+      if (/\.(js|jsx|mjs)$/.test(r)) {
+        const listener = code.match(/\b(mousemove|pointermove|wheel|touchmove)\b/i)
+        if (listener) err(`${r}:${where(text, listener.index)}: "${listener[1]}": no pointer followers and no scroll hijacking`)
+        const styleAttr = code.match(/\bstyle\s*=\s*[{"']/)
+        if (styleAttr) err(`${r}:${where(text, styleAttr.index)}: a style attribute (the CSP allows no inline style); use a class`)
+        const sink = code.match(/dangerouslySetInnerHTML|\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|document\.write/)
+        if (sink) err(`${r}:${where(text, sink.index)}: an HTML string sink (Trusted Types forbids it)`)
+      }
 
       if (r.endsWith('.css')) {
-        // 14: the material never animates.
+        // 14: the light moves; the material never animates
         for (const m of text.matchAll(/@keyframes\s+[\w-]+\s*\{([\s\S]*?\})\s*\}/g)) {
-          const p = m[1].match(/(^|[\s;{])(-webkit-)?(backdrop-filter|box-shadow|filter)\s*:/)
-          if (p) err(`${r}:${where(text, m.index)}: a keyframe animates ${p[3]}`)
+          const pr = m[1].match(/(^|[\s;{])(-webkit-)?(backdrop-filter|box-shadow|filter)\s*:/)
+          if (pr) err(`${r}:${where(text, m.index)}: a keyframe animates ${pr[3]}`)
         }
         for (const m of text.matchAll(/transition(-property)?\s*:([^;]*)/g)) {
-          const p = m[2].match(/\b(backdrop-filter|box-shadow|filter)\b/)
-          if (p) err(`${r}:${where(text, m.index)}: a transition animates ${p[1]}`)
+          const pr = m[2].match(/\b(backdrop-filter|box-shadow|filter)\b/)
+          if (pr) err(`${r}:${where(text, m.index)}: a transition animates ${pr[1]}`)
         }
-        // 15: the disk, the clay and its highlight are never text (text uses the role tokens)
-        if (/^src\/styles\/(components|page|kit|base)\.css$/.test(r)) {
-          for (const m of text.matchAll(/(^|[\s;{])color\s*:\s*var\(--(white|clay|clay-lit)\)/g)) {
-            err(`${r}:${where(text, m.index)}: --${m[2]} as a text colour; use a role token (tokens.css)`)
+        // 15: the cringe list in the stylesheet, and no text under 13px (font-size and clamp's floor)
+        code.split('\n').forEach((line, i) => {
+          for (const [re, why] of CSS_CRINGE) if (re.test(line)) err(`${r}:${i + 1}: ${why}`)
+          for (const d of line.matchAll(/font(?:-size)?\s*:\s*([^;}]+)/g)) {
+            const hit = d[1].match(/clamp\(\s*([\d.]+)(px|rem|em)/) ?? d[1].match(/(?:^|[\s/])([\d.]+)(px|rem|em)\b/)
+            if (!hit) continue
+            const px = hit[2] === 'px' ? +hit[1] : +hit[1] * 16
+            if (px < 13) err(`${r}:${i + 1}: font size ${hit[1]}${hit[2]} is under the 13px floor`)
           }
-        }
+        })
       }
     }
   }
+  if (backdropRules > 1) err(`src: backdrop-filter in ${backdropRules} rules; exactly one (the nav once scrolled) is allowed`)
 
   // ---------- 16: the real profile is the one constant ----------
   {
@@ -297,98 +310,41 @@ export async function checkContent({ quiet = false } = {}) {
     if (!constants.includes(`LINKEDIN = '${LINKEDIN_OK}'`)) err(`src/content/constants.js: LINKEDIN must be '${LINKEDIN_OK}'`)
   }
 
-  // ---------- 17: the composition, in step across the scene, the CSS and the posters ----------
+  // ---------- 17: the page in step: the name's lines, the light's weather ----------
   {
-    const comp = await import(pathToFileURL(path.join(ROOT, 'src/scene/comp.js')))
-    const cssVar = (name) => (tokensCss.match(new RegExp(`--${name}:\\s*([\\d.]+)%?;`)) || [])[1]
-    const want = { 'room-aspect': comp.ASPECT, 'foot-x': comp.FOOT_X * 100, 'foot-y': comp.FOOT_Y * 100 }
-    for (const [k, v] of Object.entries(want)) {
-      const have = Number(cssVar(k))
-      if (!(Math.abs(have - v) <= (k === 'room-aspect' ? 0.0005 : 0.01))) err(`tokens.css --${k} is ${cssVar(k)}, src/scene/comp.js gives ${v.toFixed(4)}`)
-    }
-    const frieze = readFileSync(path.join(ROOT, 'src/hero/Frieze.jsx'), 'utf8')
-    const num = (k) => Number((frieze.match(new RegExp(`\\b${k}:\\s*(\\d+)`)) || [])[1])
-    const bw = comp.BOX.r - comp.BOX.l, bh = comp.BOX.t - comp.BOX.b
-    // scripts/poster.mjs renders 800 and 480 CSS px wide at DPR 2 (frieze.js poster())
-    const frame = (css) => [css * 2, Math.round((css * bh) / bw) * 2]
-    const [w, h] = frame(800), [mw, mh] = frame(480)
-    if (num('w') !== w || num('h') !== h || num('mw') !== mw || num('mh') !== mh) err(`src/hero/Frieze.jsx POSTER is ${num('w')}x${num('h')} and ${num('mw')}x${num('mh')}; the scene renders ${w}x${h} and ${mw}x${mh}`)
+    const { HERO } = await import(pathToFileURL(path.join(ROOT, 'src/content/identity.js')))
+    if (HERO.name.lines.join(' ') !== HERO.name.text) err(`identity.js: the H1 lines "${HERO.name.lines.join(' / ')}" do not join to "${HERO.name.text}"`)
+    const { SECTION_IDS } = await import(pathToFileURL(path.join(ROOT, 'src/content/sections.js')))
+    const { SECTIONS: WEATHER, ROWS } = await import(pathToFileURL(path.join(ROOT, 'src/lib/field.js')))
+    const want = ['top', ...SECTION_IDS]
+    if (WEATHER.join() !== want.join()) err(`src/lib/field.js SECTIONS is ${WEATHER.join(', ')}; the page order is ${want.join(', ')}`)
+    if (ROWS.length !== WEATHER.length) err(`src/lib/field.js has ${ROWS.length} weather rows for ${WEATHER.length} sections`)
   }
 
-  // ---------- 9: palette contrast, both themes ----------
+  // ---------- 9: palette contrast, every ink on every ground it can sit on ----------
   const pairs = []
-  for (const rule of CONTRAST_RULES) {
-    if (!tokens[rule.fg] || !tokens[rule.bg]) {
-      err(`contrast: token --${!tokens[rule.fg] ? rule.fg : rule.bg} missing from the palette in tokens.css`)
-      continue
-    }
-    const ratio = contrast(hexToRgb(tokens[rule.fg]), hexToRgb(tokens[rule.bg]))
-    pairs.push({ ...rule, ratio })
-    if (ratio < rule.min) err(`contrast (${rule.theme}): --${rule.fg} on --${rule.bg} is ${ratio.toFixed(2)}, needs ${rule.min} (${rule.kind})`)
-  }
-
-  // ---------- 9: text on the clay, against the darkest and lightest pixel measured under it ----------
-  const metaPath = path.join(ROOT, 'public/poster/meta.json')
-  let meta = null
-  if (existsSync(metaPath)) {
-    try {
-      meta = JSON.parse(readFileSync(metaPath, 'utf8'))
-    } catch (e) {
-      err(`contrast: public/poster/meta.json is unreadable (${e.message})`)
-    }
-  }
-  if (!meta?.extremes) {
-    err('contrast: public/poster/meta.json has no `extremes` measurement; run `npm run poster` after a build so the clay under the text is measured, not assumed')
-  } else {
-    for (const theme of ['light', 'dark']) {
-      for (const rule of COMPOSITE_RULES) {
-        const px = meta.extremes[theme]?.[rule.key]
-        if (!px) {
-          err(`contrast: meta.json has no extremes.${theme}.${rule.key} measurement`)
-          continue
-        }
-        const t = rule.text[theme]
-        if (!tokens[t]) {
-          err(`contrast: token --${t} missing from tokens.css`)
-          continue
-        }
-        const ratio = Math.min(contrast(hexToRgb(tokens[t]), px.dark), contrast(hexToRgb(tokens[t]), px.light))
-        pairs.push({ fg: t, bg: `${rule.where}, ${theme}`, min: rule.min, ratio, kind: 'composite' })
-        if (ratio < rule.min) err(`contrast (${theme}): --${t} on ${rule.where} is ${ratio.toFixed(2)} against the measured clay (rgb ${px.dark.join(', ')} to rgb ${px.light.join(', ')}), needs ${rule.min}`)
-      }
-    }
-  }
-
-  // ---------- 9: every text line measured on the real composite, both themes (scripts/lib/composite.mjs via poster.mjs) ----------
-  if (meta) {
-    // the poster is the first paint: a dark or failed light render never ships; the dark poster is drawn
-    if (!(meta.luminance >= 0.09)) err(`poster: public/poster/meta.json luminance ${meta.luminance} (the light composite) is under the 0.09 floor; re-run \`npm run poster\``)
-    if (!(meta.alpha?.dark > 0.01)) err(`poster: the dark poster's alpha is empty (${meta.alpha?.dark}); re-run \`npm run poster\``)
-    for (const theme of ['light', 'dark']) {
-      const comp = meta.composite?.[theme]
-      if (!comp) {
-        err(`contrast: public/poster/meta.json has no measured ${theme} composite; run \`npm run poster\` after a build`)
+  {
+    const derived = DERIVED_GROUNDS(tokens)
+    const colorOf = (name) => (derived[name] ? derived[name] : tokens[name] ? hexToRgb(tokens[name]) : null)
+    for (const rule of CONTRAST_RULES) {
+      const fg = colorOf(rule.fg)
+      const bg = colorOf(rule.bg)
+      if (!fg || !bg) {
+        err(`contrast: token --${!fg ? rule.fg : rule.bg} missing from :root in src/site/site.css`)
         continue
       }
-      for (const v of COMPOSITE_VIEWS) {
-        for (const p of COMPOSITE_PS) {
-          const m = comp.views?.[v.name]?.[p]
-          if (!m) err(`contrast: the ${theme} composite was not measured at ${v.name} p ${p}`)
-          else if (!m.lines) err(`contrast: the ${theme} composite at ${v.name} p ${p} measured no text`)
-        }
-      }
-      for (const f of comp.failures || []) err(`contrast (${theme}): ${f.view} p ${f.p}: ${f.sel} "${f.text}" is ${f.ratio} on the composite, needs ${f.min}`)
-      if (comp.lowest) pairs.push({ fg: comp.lowest.sel, bg: `the live composite (${theme}, ${comp.lowest.view} p ${comp.lowest.p})`, min: comp.lowest.min, ratio: comp.lowest.ratio, kind: 'measured' })
+      const ratio = contrast(fg, bg)
+      pairs.push({ ...rule, ratio })
+      if (ratio < rule.min) err(`contrast: --${rule.fg} on ${rule.bg} is ${ratio.toFixed(2)}, needs ${rule.min} (${rule.kind})`)
     }
   }
 
-  // ---------- 9: links take their surface's ink (base.css), so they are measured with it ----------
+  // ---------- 9: links take their surface's ink, so they are measured with it ----------
   {
-    const baseCss = readFileSync(path.join(ROOT, 'src/styles/base.css'), 'utf8')
-    const block = baseCss.match(/(^|\n)a\s*\{([^}]*)\}/)
-    const color = block?.[2].match(/(^|[\s;])color\s*:\s*([^;]+);/)?.[2].trim()
-    if (!color) err('contrast: src/styles/base.css has no `a { color: ... }` rule for links')
-    else if (color !== 'inherit' && !/^var\(--(ink|accent|foot-ink)\)$/.test(color)) err(`contrast: links are ${color} (base.css); they must inherit their surface's ink or use --ink, --accent or --foot-ink`)
+    const block = siteCss.match(/(^|\n)a\{([^}]*)\}/)
+    const color = block?.[2].match(/(^|[\s;])color\s*:\s*([^;]+)/)?.[2].trim()
+    if (!color) err('contrast: src/site/site.css has no `a{color:...}` rule for links')
+    else if (color !== 'inherit') err(`contrast: links are ${color} (site.css); they must inherit their surface's ink`)
   }
 
   if (!quiet) {

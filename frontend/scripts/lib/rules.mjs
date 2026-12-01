@@ -37,7 +37,15 @@ export const BANNED = [
   /\bseamless(ly)?\b/i,
   /\bunleash\b/i,
   /\bwon\b(?= (at|first|second|third|best|the))/i,
+  // the generic hero words (Still Air cringe list item 7)
+  /\bunlock(s|ed|ing)?\b/i,
+  /\belevat(e|es|ed|ing)\b/i,
+  /\bsupercharg(e|es|ed|ing)\b/i,
+  /\btransform your\b/i,
 ]
+
+// Esvo is never called small (Nov 24, 2026): "small" within three words of Esvo, company or team.
+export const SMALL_NEAR = /\bsmall\b(?:\W+[\p{L}\p{N}’']+){0,3}?\W+(?:esvo|company|team)\b|\b(?:esvo|company|team)\b(?:\W+[\p{L}\p{N}’']+){0,3}?\W+small\b/iu
 
 // Shapes that must never ship (PLAN.md 12 step 8). Rules that name a term,
 // including proximity rules, live in the denylist outside the repo.
@@ -150,9 +158,9 @@ export function contrast(a, b) {
   return (l1 + 0.05) / (l2 + 0.05)
 }
 
-/** Hex tokens from the first :root block of tokens.css: { base: '#FBF9F4', ... } */
-export function readTokens(tokensCss) {
-  const block = tokensCss.match(/:root\s*{([\s\S]*?)}/)[1]
+/** Hex tokens from the first :root block of src/site/site.css: { pearl: '#F4F6F9', ... } */
+export function readTokens(css) {
+  const block = css.match(/:root\s*{([\s\S]*?)}/)[1]
   const out = {}
   for (const m of block.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{3,6})\s*;/g)) out[m[1]] = m[2].toUpperCase()
   return out
@@ -160,8 +168,6 @@ export function readTokens(tokensCss) {
 
 /** a over b at alpha (sRGB, the way the browser composites). */
 export const over = (a, b, alpha) => a.map((v, i) => v * alpha + b[i] * (1 - alpha))
-/** CSS brightness(k) on an sRGB colour, clamped. */
-export const brighten = (c, k) => c.map((v) => Math.min(255, v * k))
 
 /*
   The wrong LinkedIn slug (Ayro, Sat Oct 17, 2026: /in/ayroescobar/ is his profile; the other one, on his
@@ -172,57 +178,24 @@ export const WRONG_LINKEDIN_RE = /ayro-escobar/i
 export const LINKEDIN_OK = 'https://www.linkedin.com/in/ayroescobar/'
 
 /*
-  Palette pairs (src/styles/tokens.css, the first :root block names every colour of both themes). The
-  floors: 7 for ink on its ground, 4.5 for body text, 3 for large text and the focus ring.
-
-    light (black-figure): gloss ink on the slip; umber the second ink; the added red the accent; the
-                          neck words and the theme line in gloss on the clay
-    dark (red-figure):    cream on the gloss; aged the second ink; clay-lit the accent; the theme line
-                          and the tongues in clay on the gloss
-    the foot (both):      cream and aged on the black foot
+  Palette pairs (src/site/site.css :root). Grounds: white, pearl, the darkest place the light reaches
+  (mist at 90% over pearl, #E6EAF1) and the raised surface (white at 78% over that ground). The floors:
+  4.5 for text, 3 for the focus ring and the rule under links in a sentence.
 */
-const pair = (theme, fg, bg, min, kind) => ({ theme, fg, bg, min, kind })
+export const DERIVED_GROUNDS = (t) => {
+  const field = over(hexToRgb(t.mist), hexToRgb(t.pearl), 0.9)
+  return { field, pane: over([255, 255, 255], field, 0.78) }
+}
+const pair = (fg, bg, min, kind) => ({ fg, bg, min, kind })
 export const CONTRAST_RULES = [
-  pair('light', 'gloss', 'slip', 7, 'ink on the ground'),
-  pair('light', 'gloss', 'slip-2', 7, 'ink on the work plates'),
-  pair('light', 'umber', 'slip', 4.5, 'the second ink on the ground'),
-  pair('light', 'umber', 'slip-2', 4.5, 'the second ink on the work plates'),
-  pair('light', 'red', 'slip', 4.5, 'the accent (numerals, domain links) on the ground'),
-  pair('light', 'red', 'slip-2', 4.5, 'the accent on the work plates'),
-  pair('light', 'slip', 'red', 4.5, 'the fill button'),
-  pair('light', 'gloss', 'clay', 4.5, 'the neck words and the theme line on the clay'),
-  pair('light', 'gloss', 'clay-lit', 4.5, 'the same on the burnished highlight'),
-  pair('light', 'gloss', 'slip', 3, 'the focus ring'),
-  pair('dark', 'cream', 'gloss', 7, 'ink on the ground'),
-  pair('dark', 'cream', 'gloss-2', 7, 'ink on the plates'),
-  pair('dark', 'cream', 'gloss-3', 4.5, 'the neck words on the frieze ring'),
-  pair('dark', 'aged', 'gloss', 4.5, 'the second ink on the ground'),
-  pair('dark', 'aged', 'gloss-2', 4.5, 'the second ink on the plates'),
-  pair('dark', 'clay-lit', 'gloss', 4.5, 'the accent on the ground'),
-  pair('dark', 'clay-lit', 'gloss-2', 4.5, 'the accent on the plates'),
-  pair('dark', 'gloss', 'clay-lit', 4.5, 'the fill button'),
-  pair('dark', 'clay', 'gloss', 4.5, 'the theme line on the dark frieze'),
-  pair('dark', 'cream', 'gloss', 3, 'the focus ring'),
-  pair('foot', 'cream', 'gloss', 4.5, 'the foot ink, light'),
-  pair('foot', 'aged', 'gloss', 4.5, 'the foot second ink, light'),
-  pair('foot', 'cream', 'foot-dark', 4.5, 'the foot ink, dark'),
-  pair('foot', 'aged', 'foot-dark', 4.5, 'the foot second ink, dark'),
-]
-
-/*
-  Composite contrast: the only text that sits on the clay is the neck (at the top of the page) and the
-  theme line. scripts/poster.mjs measures, on the real render in both themes with the text made
-  transparent, the darkest and the lightest pixel under each of these boxes and records them in
-  public/poster/meta.json (extremes[theme][key]); check-content takes the text token for that theme
-  against both and the worse must reach the floor. QA and the poster script also measure every visible
-  text line on the composite (scripts/lib/composite.mjs).
-
-    neck   the neck words over the clay at p 0
-    theme  the theme line at p 0
-    band   the neck words at p 1 (scrolled: the ground bar)
-*/
-export const COMPOSITE_RULES = [
-  { key: 'neck', where: 'the neck words over the clay (p 0)', sel: '.neck--fixed .nav a, .neck--fixed .wordmark, .neck--fixed .tog, .neck--fixed .menu-btn, .neck--fixed .neck-tools .btn-label', p: 0, text: { light: 'gloss', dark: 'cream' }, min: 4.5 },
-  { key: 'theme', where: 'the theme line on the clay (p 0)', sel: '.theme-line', p: 0, text: { light: 'gloss', dark: 'clay' }, min: 4.5 },
-  { key: 'band', where: 'the neck words on its bar (p 1)', sel: '.neck--fixed .nav a, .neck--fixed .wordmark, .neck--fixed .tog, .neck--fixed .menu-btn, .neck--fixed .neck-tools .btn-label', p: 1, text: { light: 'gloss', dark: 'cream' }, min: 4.5 },
+  ...['white', 'pearl', 'field', 'pane'].flatMap((bg) => [
+    pair('ink', bg, 7, 'headings and the name'),
+    pair('ink-2', bg, 4.5, 'body and leads'),
+    pair('ink-3', bg, 4.5, 'labels and notes'),
+    pair('steel', bg, 4.5, 'links on hover and focus'),
+    pair('steel', bg, 3, 'the focus ring'),
+  ]),
+  pair('white', 'ink', 7, 'the primary button'),
+  pair('white', 'ink-hover', 7, 'the primary button on hover'),
+  pair('rule-ui', 'pane', 3, 'the rule under links in a sentence'),
 ]
