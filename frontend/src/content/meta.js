@@ -2,27 +2,27 @@ import { item, ui } from './item.js'
 import { CANONICAL, GITHUB, LINKEDIN } from './constants.js'
 
 /*
-  Head tags, chrome words, the footer and the 404 (COPY.md 3.1, 3.7).
-  The Vite plugin in vite.config.js writes the <head> from HEAD below, so
-  index.html never holds copy of its own.
+  Head tags, chrome words, the footer and the 404. The Vite plugin in vite.config.js writes the <head>
+  from HEAD below, so index.html never holds copy of its own.
 */
 
 export const HEAD = {
   title: item('meta-title', 'Ayro Escobar', ['identity-name']),
   description: item(
     'meta-description',
-    'Computer science student at UT Dallas. Founder of Esvo Technologies, Co-founder and Founding Engineer at Viaere. Internships at JPMorgan Chase and RBC Capital Markets.',
-    ['identity-student', 'ven-esvo', 'ven-viaere-bio', 'exp-jpm-2026', 'exp-rbc'],
+    'Software engineer, co-founder of Esvo Technologies and Viaere. Computer science at UT Dallas; internships at JPMorgan Chase and RBC Capital Markets.',
+    ['identity-role', 'ven-esvo', 'ven-viaere-bio', 'identity-student', 'exp-jpm-2026', 'exp-rbc'],
   ),
   siteName: item('meta-site-name', 'Ayro Escobar', ['identity-name']),
   canonical: CANONICAL,
-  themeColor: { light: '#C47D45', dark: '#141110' },
+  // Light only (v6 Still Air): the pearl ground.
+  themeColor: '#F4F6F9',
   ogImage: {
-    href: `${CANONICAL}og.png`,
+    href: `${CANONICAL}og.jpg`,
     width: 1200,
     height: 630,
-    type: 'image/png',
-    alt: item('meta-og-alt', 'Ayro Escobar. A black-figure silhouette pushing a white boulder along the frieze of a Greek vase.', ['identity-name']),
+    type: 'image/jpeg',
+    alt: item('meta-og-alt', 'Ayro Escobar, software engineer and co-founder of Esvo Technologies and Viaere, in graphite type on a pale pearl ground with soft white light.', ['identity-name', 'identity-role', 'ven-esvo', 'ven-viaere']),
   },
   person: {
     name: 'Ayro Escobar',
@@ -35,39 +35,23 @@ export const HEAD = {
 }
 
 export const CHROME = {
-  quiet: ui('quiet-off', 'quiet'),
-  quietTip: ui('quiet-tip', 'poster instead of the live scene'),
-  themeLight: ui('theme-light', 'light'),
-  themeDark: ui('theme-dark', 'dark'),
-  themeDarkLabel: ui('theme-dark-label', 'dark theme'),
-  themeLightLabel: ui('theme-light-label', 'light theme'),
-  themeAnnounceDark: ui('theme-announce-dark', 'dark theme'),
-  themeAnnounceLight: ui('theme-announce-light', 'light theme'),
-  menuOpen: ui('menu-open', 'menu'),
-  menuClose: ui('menu-close', 'close'),
-  sectionsNav: ui('nav-sections', 'sections'),
-  home: ui('chrome-home', 'home'),
-  pause: ui('scene-pause', 'pause the scene'),
-  play: ui('scene-play', 'play the scene'),
-  motionOff: ui('scene-motion-off', 'motion off'),
-  motionOn: ui('scene-motion-on', 'motion on'),
-  reducedTip: ui('scene-reduced-tip', 'reduced motion is on'),
+  markLabel: ui('mark-label', 'Ayro Escobar, home'),
+  mainNav: ui('nav-main', 'Main'),
+  pill: ui('nav-pill', 'Get in touch'),
 }
 
 export const FOOTER = {
-  line: item('footer-line', 'Ayro Escobar · Plano, Texas', ['identity-name', 'identity-hometown']),
-  build: ui('footer-build', 'build'),
-  noTracking: ui('footer-no-tracking', 'no cookies, no analytics.'),
-  source: ui('footer-source', 'site source'),
-  kit: ui('footer-kit', 'the kit'),
-  credit: ui('footer-credit', '3D figure:'),
-  creditBy: ui('footer-credit-by', 'by'),
-  fonts: ui('footer-fonts', 'type: Cinzel, EB Garamond and Marcellus SC,'),
-  fontsLicence: ui('footer-fonts-licence', 'SIL Open Font License'),
+  name: item('footer-name', 'Ayro Escobar', ['identity-name']),
+  closer: item('footer-closer', 'Onto what’s next.', ['voice-post-closers']),
+  navLabel: ui('footer-nav', 'Footer'),
+  noTracking: ui('footer-no-tracking', 'No cookies, no analytics.'),
+  source: ui('footer-source', 'Site source'),
+  copyright: item('footer-copyright', '© {year} Ayro Escobar', ['identity-name']),
 }
 
 export const NOT_FOUND = {
-  title: ui('nf-title', 'not found, Ayro Escobar'),
-  line: ui('nf-line', 'nothing here.'),
-  home: ui('nf-home', 'back home'),
+  title: ui('nf-title', 'Not found, Ayro Escobar'),
+  h1: ui('nf-h1', 'This page isn’t here.'),
+  line: ui('nf-line', 'The link may be old or mistyped. Everything is on the home page.'),
+  home: ui('nf-home', 'Back to the home page'),
 }

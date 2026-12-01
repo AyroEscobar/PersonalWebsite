@@ -1,29 +1,22 @@
 import { item, ui } from './item.js'
-import { COFFEE, EMAIL, GITHUB, INSTAGRAM, LINKEDIN } from './constants.js'
+import { EMAIL, GITHUB, LINKEDIN } from './constants.js'
 
 /*
-  Contact. The paragraph, then the coffee chat first, then the email row and three channels.
-  “Onto what’s next.” appears exactly once on the whole site (check-content enforces it).
+  Contact: his own words (voice-contact, split at the question), the one address with a copy button, and
+  his two profiles. The site's only contact is ayro@esvotech.com.
 */
 
-export const SIGNAL = {
-  paragraph: item(
-    'signal-paragraph',
-    'Building something, stuck on something hard, or just want to trade ideas? My inbox is open and I move fast. I am always down to meet people who build.',
-    ['voice-contact'],
-    { verbatim: 'voice-contact' },
-  ),
-  coffee: { id: 'signal-coffee', label: 'Grab a coffee chat', href: COFFEE, facts: ['ln-coffee'] },
-  email: item('signal-email', EMAIL, ['ln-email'], { mailto: `mailto:${EMAIL}` }),
-  copy: ui('signal-copy', 'copy'),
-  copyEmail: ui('signal-copy-email', 'copy email'),
-  copied: ui('signal-copied', 'copied'),
-  copiedStatus: ui('signal-copied-status', 'email copied'),
-  elsewhere: ui('signal-elsewhere', 'elsewhere'),
+export const CONTACT = {
+  title: item('contact-title', 'Building something, stuck on something hard, or just want to trade ideas?', ['voice-contact']),
+  sub: item('contact-sub', 'My inbox is open and I move fast. I am always down to meet people who build.', ['voice-contact']),
+  email: item('contact-email', EMAIL, ['ln-email'], { mailto: `mailto:${EMAIL}` }),
+  emailLabel: ui('contact-email-label', 'Email'),
+  copy: ui('contact-copy', 'Copy'),
+  copied: ui('contact-copied', 'Copied'),
+  copyRest: ui('contact-copy-rest', ' the email address'),
+  copiedStatus: ui('contact-copied-status', 'Email address copied'),
   channels: [
-    { id: 'channel-github', label: 'GitHub', href: GITHUB, facts: ['ln-github'] },
     { id: 'channel-linkedin', label: 'LinkedIn', href: LINKEDIN, facts: ['ln-linkedin'] },
-    { id: 'channel-instagram', label: 'Instagram', href: INSTAGRAM, facts: ['ln-instagram'] },
+    { id: 'channel-github', label: 'GitHub', href: GITHUB, facts: ['ln-github'] },
   ],
-  closer: item('signal-closer', 'Onto what’s next.', ['voice-post-closers']),
 }

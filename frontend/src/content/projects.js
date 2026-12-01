@@ -1,19 +1,25 @@
+import { item } from './item.js'
 import { ESVO, VIAERE } from './constants.js'
 
 /*
-  Work: the only two projects on the site. Esvo first (his
-  company), Viaere second. Every line is the live site's own words; the card
-  fields inherit the card's facts. Never clients, numbers, counts or customers.
+  What he builds now: only Esvo Technologies and Viaere, in that order. Each line is the live site's own
+  words, read on Mon Nov 30, 2026: esvotech.com (its tagline and its share description) and viaere.com
+  (its headline, its share description, and his line on viaere.com/about). His titles: Co-founder at
+  Esvo (the title on his signature since Nov 2026; facts.json ven-esvo still says Founder and needs the
+  update) and Co-founder, Founding Engineer at Viaere. Never clients, numbers, counts or customers.
 */
+
+export const WORK = {
+  title: item('work-title', 'What I’m building', ['ven-esvo', 'ven-viaere']),
+}
 
 export const PROJECTS = [
   {
     id: 'card-esvo',
     name: 'Esvo Technologies',
-    title: 'Founder',
-    headline: 'Whatever your business needs, built to fit.',
-    blurb:
-      'Custom software, AI agents, automation, integrations and websites, for any kind of business. We can also run it for you: hosting, fixes and improvements as you grow.',
+    role: 'Co-founder',
+    line: 'Software that evolves with you.',
+    blurb: 'We learn how your business works, then build the software for it, and keep improving it with you.',
     link: 'esvotech.com',
     href: ESVO,
     facts: ['ven-esvo', 'ven-esvo-site', 'ln-esvo'],
@@ -21,11 +27,11 @@ export const PROJECTS = [
   {
     id: 'card-viaere',
     name: 'Viaere',
-    title: 'Co-founder, Founding Engineer',
-    headline: 'Your entire flight operation, optimized in one place.',
-    blurb: 'Maintenance-first fleet operations for flight schools, charter operators, clubs, and managed owners. Scheduling, dispatch, and billing built in.',
+    role: 'Co-founder, Founding Engineer',
+    line: 'Your entire flight operation, optimized in one place.',
+    blurb: 'A schedule that understands maintenance. I built Viaere from the ground up: maintenance tracking, the optimizer, scheduling and billing.',
     link: 'viaere.com',
     href: VIAERE,
-    facts: ['ven-viaere', 'ven-viaere-bio', 'ven-viaere-tagline', 'ln-viaere'],
+    facts: ['ven-viaere', 'ven-viaere-tagline', 'ven-viaere-bio', 'ln-viaere'],
   },
 ]
