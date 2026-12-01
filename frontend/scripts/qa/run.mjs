@@ -1,591 +1,563 @@
 #!/usr/bin/env node
 /*
-  QA run (PLAN.md 12, 13). Headless Chrome over CDP against the prerendered
-  build, served the way Vercel serves it.
+  QA run for v6 "Still Air". Headless Chrome over CDP against the prerendered build, served the way
+  Vercel serves it (scripts/serve-dist.mjs applies vercel.json, so the CSP and Trusted Types are on).
 
-    npm run qa                 everything (build, pages, axe, keyboard, motion, Lighthouse x3, links, shots)
-    npm run qa -- --fast       skip Lighthouse and external links (about 1 minute)
-    npm run qa -- --no-build   reuse the current dist
-    npm run qa -- --lh-runs 1  fewer Lighthouse runs
-    npm run qa -- --strict     treat "pending" (parts not built yet) as failures
-    npm run qa -- --widths 390,1440 --no-shots
+    npm run qa                  everything: build, budget, check-dist, static scans, pages, reduced
+                                motion, the 404, the font held back, the light, keyboard, axe, Lighthouse
+    npm run qa -- --fast        skip Lighthouse
+    npm run qa -- --no-build    reuse the current dist
+    npm run qa -- --lh-runs 1   fewer Lighthouse runs (default 3, median reported)
+    npm run qa -- --out <dir>   where qa-report.md, qa-report.json and shots/ go (default .build/qa)
 
-  Every route ('/', '/kit' and an unknown path for the 404) at 390, 768, 1440
-  and 1920: horizontal overflow, console errors, failed or third-party requests,
-  broken links and images, contrast spot checks, target sizes, structure.
-  Then axe (390 and 1440, light and dark), reduced motion, the keyboard walk,
-  hydration, the 404 status, the copy status, print, the r1 regressions that
-  still apply, the page, theme and scene checks (scene-checks.mjs: composite
-  contrast in both themes, forced colours, quiet, the theme switch, the one
-  poster, framing, the slip, the one canvas, the still tier, frame cost),
-  Lighthouse, and the bundle report. Writes qa-report.md and qa-report.json to the reviews dir and
-  screenshots to the shots dir (tools/local.json, or .build/qa).
+  Ports: the static server on SERVE_PORT (default 4850), Chrome's debugging port on CDP_PORT (default
+  4851). Chrome runs headless with its own profile under the scratch dir and is killed and deleted at
+  the end.
 
-  Exit code 1 when any check fails. Chrome always runs headless with its own
-  profile under the scratch dir, and is killed and deleted at the end.
+  Groups (the Still Air quality bar, adapted to the person): every width from 320 to 1920 (no sideways
+  scroll, the name on two lines, the horizon on the first screen, every settle landing, the nav backing,
+  layout shift, page height, no console error, CSP report, failed or third-party request); the audit at
+  390 and 1440 (text at least 13px, tap targets at least 44px, AA contrast on the real background);
+  LCP is the name; reduced motion (nothing under opacity 1, the canvas never shown, no animation); the
+  404; layout shift with the font 3s late; the light (it arrives, it drifts, it draws at most twice a
+  second once settled, it follows a scroll and settles again); the copy button; the keyboard walk;
+  axe; Lighthouse mobile and desktop.
+
+  The mailto guard: QA never follows a mailto: link (macOS would open Mail). Every click on one is
+  cancelled before the page sees it, and each tab asserts that no mailto navigation was requested.
 */
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { serveDist } from '../serve-dist.mjs'
-import { launchChrome, localConfig, scratchDir } from '../lib/chrome.mjs'
+import { launchChrome } from '../lib/chrome.mjs'
 import { connect } from '../lib/cdp.mjs'
 import { measure } from '../budget.mjs'
+import { checkDist } from '../check-dist.mjs'
 import { staticScan } from './static.mjs'
 import { runLighthouse, TARGETS } from './lighthouse.mjs'
-import * as P from './page-checks.mjs'
-import { writeReport } from './report.mjs'
-import { sceneChecks } from './scene-checks.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const REPO = path.resolve(ROOT, '..')
 const argv = process.argv.slice(2)
 const flag = (n) => argv.includes(n)
 const opt = (n, d) => {
   const i = argv.indexOf(n)
   return i >= 0 ? argv[i + 1] : d
 }
-const cfg = localConfig()
 const FAST = flag('--fast')
-const STRICT = flag('--strict')
-const WIDTHS = opt('--widths', '390,768,1440,1920').split(',').map(Number)
 const LH_RUNS = Number(opt('--lh-runs', 3))
-const REVIEWS = opt('--out', process.env.QA_REVIEWS_DIR || cfg.reviewsDir || path.join(ROOT, '.build/qa'))
-const SHOTS = opt('--shots', process.env.QA_SHOTS_DIR || cfg.shotsDir || path.join(REVIEWS, 'shots'))
-const NO_SHOTS = flag('--no-shots')
-const ROUTES = [
-  { label: 'home', path: '/' },
-  { label: 'kit', path: '/kit' },
-  { label: '404', path: '/nothing-here' },
-]
+const OUT = path.resolve(opt('--out', process.env.QA_OUT || path.join(ROOT, '.build/qa')))
+const SHOTS = path.join(OUT, 'shots')
+process.env.CDP_PORT ||= '4851'
+const SERVE_PORT = Number(process.env.SERVE_PORT || 4850)
+const PAGE_HEIGHT_MAX = 4700
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const fn = (f, ...args) => `(${f.toString()})(${args.map((a) => JSON.stringify(a)).join(',')})`
 const log = (...a) => console.log('qa:', ...a)
+mkdirSync(SHOTS, { recursive: true })
 
-mkdirSync(REVIEWS, { recursive: true })
-if (!NO_SHOTS) mkdirSync(SHOTS, { recursive: true })
-
-const R = {
-  startedAt: new Date().toISOString(),
-  options: { FAST, STRICT, WIDTHS, LH_RUNS },
-  checks: [],
-  pages: [],
-  keyboard: null,
-  motion: {},
-  lighthouse: null,
-  budget: null,
-  shots: [],
-  links: { internal: [], external: [] },
-}
-const check = (area, id, status, detail = '', data) => {
-  R.checks.push({ area, id, status, detail, data })
-  const mark = { pass: 'ok  ', fail: 'FAIL', warn: 'warn', pending: 'pend', manual: 'man ' }[status] || status
-  console.log(`  ${mark} ${area}/${id}${detail ? ': ' + detail : ''}`)
+const R = { startedAt: new Date().toISOString(), options: { FAST, LH_RUNS }, checks: [], measurements: {}, shots: [] }
+const check = (area, id, ok, detail = '', status) => {
+  const s = status || (ok ? 'pass' : 'fail')
+  R.checks.push({ area, id, status: s, detail })
+  console.log(`  ${{ pass: 'ok  ', fail: 'FAIL', warn: 'warn' }[s]} ${area}/${id}${detail ? ': ' + detail : ''}`)
 }
 
 // ---------- 1. build ----------
 if (!flag('--no-build')) {
   log('build')
   const b = spawnSync(process.execPath, ['scripts/build.mjs'], { cwd: ROOT, stdio: 'inherit', env: process.env })
-  check('build', 'npm run build', b.status === 0 ? 'pass' : 'fail', b.status === 0 ? 'check-content, vite, prerender, budget' : `exit ${b.status}`)
-  if (b.status !== 0) {
-    writeReport(R, { REVIEWS, SHOTS, ROOT })
-    process.exit(1)
-  }
-} else check('build', 'npm run build', existsSync(path.join(ROOT, 'dist/index.html')) ? 'pass' : 'fail', 'skipped (--no-build), using dist')
+  check('build', 'npm run build', b.status === 0, b.status === 0 ? 'check-content, tests, vite, prerender, budget, check-dist' : `exit ${b.status}`)
+  if (b.status !== 0) finish(1)
+} else check('build', 'npm run build', existsSync(path.join(ROOT, 'dist/index.html')), 'skipped (--no-build), using dist')
 
-// ---------- 2. budget ----------
-log('bundle report')
+// ---------- 2. budget, dist rules, static scans ----------
+log('budget, dist rules, static scans')
 try {
-  R.budget = measure()
-  check('budget', 'budgets', R.budget.fails.length ? 'fail' : 'pass', R.budget.fails.join('; ') || `entry ${(R.budget.rows[0].gz / 1024).toFixed(1)} KB gz, initial ${(R.budget.initial / 1024).toFixed(1)} KB`)
+  const b = await measure()
+  R.budget = b
+  check('budget', 'budgets', !b.fails.length, b.fails.join('; ') || b.rows.map((r) => `${r.name} ${(r.gz / 1024).toFixed(1)} KB`).join(', '))
 } catch (e) {
-  check('budget', 'budgets', 'fail', e.message)
+  check('budget', 'budgets', false, e.message)
 }
+{
+  const d = checkDist()
+  check('dist', 'Still Air rules on dist', !d.fails.length, d.fails.join('; ') || d.notes.join('; '))
+}
+for (const s of await staticScan(ROOT)) check('static', s.id, s.status === 'pass', s.detail, s.status)
 
-// ---------- 3. static scans ----------
-log('static scans of dist')
-for (const s of await staticScan(ROOT)) check('static', s.id, s.status, s.detail)
-
-// ---------- 4. serve and launch ----------
-const { server, url } = await serveDist({ port: Number(process.env.SERVE_PORT || 0) })
+// ---------- 3. serve, launch ----------
+const { server, url } = await serveDist({ port: SERVE_PORT })
 log(`serving dist at ${url}`)
 const chrome = await launchChrome({ tag: 'qa' })
-log(`chrome ${chrome.version.Browser} on :${chrome.port}, profile ${chrome.profileDir}`)
+log(`chrome ${chrome.version.Browser} on :${chrome.port}`)
 const cdp = await connect(chrome.wsUrl)
 
-let exitCode = 0
-try {
-  // ---------- 5. raw HTML: prerender, 404, headers, meta ----------
-  log('raw responses')
-  const { HERO } = await import(pathToFileURL(path.join(ROOT, 'src/content/identity.js')))
-  const { SECTION_IDS, headingId } = await import(pathToFileURL(path.join(ROOT, 'src/content/sections.js')))
-  const { NOT_FOUND, HEAD } = await import(pathToFileURL(path.join(ROOT, 'src/content/meta.js')))
-  const home = await fetch(`${url}/`)
-  const homeHtml = await home.text()
-  const decode = (s) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/<!-- -->/g, '')
-  const plain = decode(homeHtml)
-  const missingH2 = SECTION_IDS.filter((id) => !new RegExp(`<h2[^>]*id="${headingId(id)}"`).test(homeHtml))
-  // The h1 sets each word in its own span from 1100 px up (r1 T12): compare its text, not its markup.
-  const h1Text = ((plain.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
-  check('prerender', 'h1 and h2s before JS', h1Text === HERO.name.text && !missingH2.length ? 'pass' : 'fail', missingH2.length ? `missing ${missingH2.join(', ')}` : `h1 "${h1Text}" and four h2s in the served HTML`)
-  {
-    // who he is, in order, before JS: the name, his age and school, the three roles, the three results
-    // (their figures sit in <strong>, so those tags are dropped first), the coffee chat, the email, LinkedIn
-    const flat = plain.replace(/<\/?strong>/g, '')
-    const built = HERO.built.items.map((b) => b.text)
-    const order = [HERO.name.text, HERO.intro.text, ...HERO.roles.map((r) => r.text), HERO.built.label.text, ...built, HERO.coffee.href, HERO.coffee.label, HERO.email.href, HERO.links[0].href]
-    let at = 0
-    const miss = order.find((s) => { const i = flat.indexOf(s, at); if (i < 0) return true; at = i + s.length; return false })
-    check('prerender', 'who he is before JS', !miss ? 'pass' : 'fail', miss ? `missing or out of order: "${miss}"` : 'name, age and school, Esvo, Viaere, the internships, three results, coffee chat, email, LinkedIn, in order in the served HTML')
-  }
-  {
-    const pics = ['light', 'dark'].map((t) => (homeHtml.match(new RegExp(`<picture class="poster poster--${t}">[\\s\\S]*?<\\/picture>`)) || [])[0] || '')
-    const ok = pics.every((p, i) => {
-      const t = i ? 'dark' : 'light'
-      return p.includes(`frieze-${t}.avif`) && p.includes(`frieze-${t}-m.avif`) && /fetchpriority="high"/i.test(p) && /<img[^>]*alt="[^"]+"/.test(p) && /<img[^>]*width="\d+"[^>]*height="\d+"/.test(p)
-    })
-    check('prerender', 'the posters before JS', ok ? 'pass' : 'fail', 'the light and the dark poster, each with its phone AVIF, width, height, alt and fetchpriority high, in the served HTML')
-    check('prerender', 'the figure credit before JS', /Male base/.test(homeHtml) && /CC BY 3\.0/.test(homeHtml) ? 'pass' : 'fail', 'Male base, CC BY 3.0 in the served footer')
-  }
-  const nf = await fetch(`${url}/nothing-here`)
-  const nfHtml = await nf.text()
-  check('http', '404 status', nf.status === 404 && nfHtml.includes(NOT_FOUND.line.text) ? 'pass' : 'fail', `/nothing-here -> ${nf.status}, ${nfHtml.includes(NOT_FOUND.line.text) ? 'themed' : 'not themed'}`)
-  for (const [p, mime] of [['/robots.txt', 'text/plain'], ['/sitemap.xml', 'application/xml']]) {
-    const r = await fetch(url + p)
-    const body = await r.text()
-    check('http', p, r.status === 200 && (r.headers.get('content-type') || '').startsWith(mime) && body.includes('www.ayroescobar.com') ? 'pass' : 'fail', `${r.status} ${r.headers.get('content-type')}`)
-  }
-  const asset = (homeHtml.match(/src="(\/assets\/[^"]+\.js)"/) || [])[1]
-  if (asset) {
-    const r = await fetch(url + asset)
-    check('http', 'immutable assets', /immutable/.test(r.headers.get('cache-control') || '') ? 'pass' : 'fail', r.headers.get('cache-control'))
-  }
-  const sec = ['x-content-type-options', 'referrer-policy', 'permissions-policy', 'x-frame-options', 'content-security-policy'].filter((h) => !home.headers.get(h))
-  check('http', 'security headers', sec.length ? 'fail' : 'pass', sec.length ? `missing ${sec.join(', ')}` : 'five headers plus CSP from vercel.json')
-  const metaOk =
-    homeHtml.includes(`<title>${HEAD.title.text}</title>`) &&
-    homeHtml.includes(`<link rel="canonical" href="${HEAD.canonical}"`) &&
-    homeHtml.includes(`property="og:url" content="${HEAD.canonical}"`) &&
-    /<meta name="twitter:card"/.test(homeHtml) &&
-    !/property="twitter:/.test(homeHtml)
-  check('meta', 'title, canonical, og, twitter', metaOk ? 'pass' : 'fail', `${HEAD.title.text}, ${HEAD.canonical}`)
-  const ld = (homeHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/) || [])[1]
-  let ldOk = false
+// Runs before any page script: CSP reports, layout shifts, LCP, FCP, canvas draws, and the mailto guard.
+const PROBE = `(() => {
+  window.__qa = { csp: [], ls: [], lcp: [], fcp: null, draws: 0, mailto: 0 };
+  document.addEventListener('securitypolicyviolation', (e) => window.__qa.csp.push({ directive: e.violatedDirective, blocked: e.blockedURI }));
   try {
-    const j = JSON.parse(ld)
-    ldOk = j['@type'] === 'Person' && ['name', 'url', 'jobTitle', 'homeLocation', 'affiliation', 'sameAs'].every((k) => j[k])
-  } catch {
-    /* invalid */
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__qa.ls.push({ value: e.value, recent: e.hadRecentInput }); }).observe({ type: 'layout-shift', buffered: true });
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) { const el = e.element; window.__qa.lcp.push({ at: Math.round(e.startTime), tag: el ? el.tagName.toLowerCase() : null, inH1: !!(el && el.closest && el.closest('h1')) }); } }).observe({ type: 'largest-contentful-paint', buffered: true });
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === 'first-contentful-paint') window.__qa.fcp = Math.round(e.startTime); }).observe({ type: 'paint', buffered: true });
+  } catch {}
+  const put = CanvasRenderingContext2D.prototype.putImageData;
+  CanvasRenderingContext2D.prototype.putImageData = function (...a) {
+    if (this.canvas.classList.contains('field-c')) window.__qa.draws++;
+    return put.apply(this, a);
+  };
+  for (const type of ['click', 'auxclick']) document.addEventListener(type, (e) => {
+    const a = e.target && e.target.closest && e.target.closest('a[href^="mailto:"]');
+    if (a) { e.preventDefault(); e.stopImmediatePropagation(); window.__qa.mailto++; }
+  }, true);
+})();`
+
+async function open({ width, height, dpr = 1, mobile = false, reduced = false }) {
+  const page = await cdp.newPage({ width, height, dpr, mobile })
+  page.mailtoNav = []
+  page.on('Page.frameRequestedNavigation', (p) => /^mailto:/i.test(p.url || '') && page.mailtoNav.push(p.url))
+  await page.media([{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }])
+  await page.addInitScript(PROBE)
+  return page
+}
+async function close(page, area) {
+  check(area, `no mailto navigation (${page.viewport.width})`, page.mailtoNav.length === 0, page.mailtoNav.join(', '))
+  await page.close()
+}
+async function shot(page, name) {
+  const f = path.join(SHOTS, name)
+  await page.screenshot(f)
+  R.shots.push(name)
+}
+
+const STATE = `(() => {
+  const h1 = document.querySelector('h1');
+  const lh = parseFloat(getComputedStyle(h1).lineHeight);
+  const notes = document.querySelector('.horizon .notes');
+  return {
+    height: document.documentElement.scrollHeight,
+    scrollW: document.documentElement.scrollWidth,
+    clientW: document.documentElement.clientWidth,
+    h1s: document.querySelectorAll('h1').length,
+    h1Lines: Math.round(h1.getBoundingClientRect().height / lh),
+    h1Font: getComputedStyle(h1).fontFamily,
+    albert: document.fonts.check('300 40px "Albert Sans"'),
+    navSolid: document.getElementById('nav').classList.contains('solid'),
+    pre: document.querySelectorAll('.rv.pre').length,
+    canvas: getComputedStyle(document.querySelector('.field-c')).opacity,
+    notesBottom: notes ? Math.round(notes.getBoundingClientRect().bottom + scrollY) : null,
+    vh: innerHeight,
+    heroAnims: [...document.querySelectorAll('.h1 .l, .hside .sub, .hside .ctas, .horizon .notes')].reduce((n, el) => n + el.getAnimations().length, 0),
+    qa: window.__qa,
+  };
+})()`
+
+/** Text under 13px, tap targets under 44px, and text under AA, each against its nearest opaque background
+ *  or the darkest place the light can reach (#E6EAF1). Links inside a sentence are exempt from the 44px
+ *  rule (WCAG 2.5.8 inline exception). */
+const AUDIT = `(() => {
+  const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const rgba = (s) => (s.match(/[\\d.]+/g) || []).map(Number);
+  const over = (fg, bg) => { const a = fg[3] ?? 1; return [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a)); };
+  const FIELD = [230, 234, 241], PEARL = [244, 246, 249];
+  const small = [], taps = [], low = [];
+  let lowest = 99;
+  const visible = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !el.closest('[aria-hidden="true"], .sr, .skip'); };
+  for (const el of document.querySelectorAll('body *')) {
+    if (!visible(el)) continue;
+    const cs = getComputedStyle(el);
+    const text = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (text) {
+      const size = parseFloat(cs.fontSize);
+      if (size < 13) small.push(el.tagName + ' ' + size + 'px ' + el.textContent.trim().slice(0, 30));
+      let bg = null;
+      for (let p = el; p && p !== document.documentElement; p = p.parentElement) {
+        const c = rgba(getComputedStyle(p).backgroundColor);
+        if (c.length >= 3 && (c[3] ?? 1) >= 0.5) { bg = over(c, PEARL); break; }
+      }
+      const base = bg ?? FIELD;
+      const r = ratio(over(rgba(cs.color), base), base);
+      lowest = Math.min(lowest, r);
+      const large = size >= 24 || (size >= 18.66 && +cs.fontWeight >= 700);
+      if (r < (large ? 3 : 4.5)) low.push(el.textContent.trim().slice(0, 30) + ' ' + r.toFixed(2));
+    }
+    if (el.matches('a, button, summary, input, textarea') && !(el.matches('a') && el.closest('p'))) {
+      const r = el.getBoundingClientRect();
+      if (r.height < 43.5) taps.push(el.tagName + ' ' + Math.round(r.height) + 'px ' + (el.textContent.trim() || '').slice(0, 24));
+    }
   }
-  check('meta', 'json-ld person', ldOk ? 'pass' : 'fail', ldOk ? 'name, url, jobTitle, homeLocation, affiliation, sameAs' : 'missing or invalid')
-  const og = path.join(ROOT, 'public/og.png')
-  if (existsSync(og)) {
-    const b = readFileSync(og)
-    const w = b.readUInt32BE(16)
-    const h = b.readUInt32BE(20)
-    const alt = HEAD.ogImage.alt.text
-    check('meta', 'og.png', w === 1200 && h === 630 && b.length <= 300 * 1024 && !/[–—\d]/.test(alt) ? 'pass' : 'fail', `${w}x${h}, ${(b.length / 1024).toFixed(0)} KB, alt "${alt}"`)
+  return { small, taps, low, lowest: +lowest.toFixed(2) };
+})()`
+
+async function scrollThrough(page, step) {
+  await page.eval(`(async () => {
+    const h = () => document.documentElement.scrollHeight;
+    for (let y = 0; y < h(); y += ${step}) { window.scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 120)); }
+    window.scrollTo({ top: h(), behavior: 'instant' });
+    await new Promise((r) => setTimeout(r, 900));
+  })()`)
+}
+
+let exit = 0
+try {
+  // ---------- 4. raw responses ----------
+  log('raw responses')
+  {
+    const { HERO } = await import(pathToFileURL(path.join(ROOT, 'src/content/identity.js')))
+    const home = await fetch(`${url}/`)
+    const html = await home.text()
+    const h1 = ((html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+    check('http', 'the name before any script', home.status === 200 && h1 === HERO.name.text, `${home.status}, h1 "${h1}"`)
+    const csp = home.headers.get('content-security-policy') || ''
+    const want = JSON.parse(readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')).headers.find((h) => h.source === '/(.*)').headers.find((h) => h.key === 'Content-Security-Policy').value
+    check('http', 'the CSP from vercel.json is served', csp === want, csp.slice(0, 90))
+    const nf = await fetch(`${url}/nothing-here`)
+    check('http', 'an unknown path answers 404', nf.status === 404, String(nf.status))
+    for (const p of ['/robots.txt', '/sitemap.xml', '/og.jpg', '/favicon.svg', '/apple-touch-icon.png', '/img/grain.png']) {
+      const r = await fetch(`${url}${p}`)
+      check('http', p, r.status === 200, String(r.status))
+    }
   }
 
-  // ---------- 6. every route at every width ----------
+  // ---------- 5. every width ----------
   log('pages')
-  const origin = new URL(url).origin
-  const allLinks = new Map()
-  for (const route of ROUTES) {
-    for (const w of WIDTHS) {
-      const mobile = w < 720
-      const vh = mobile ? 844 : w >= 1920 ? 1080 : 900
-      const page = await cdp.newPage({ width: w, height: vh, dpr: mobile ? 2 : 1, mobile })
-      await page.addInitScript(fn(P.rafCounterInit))
-      await page.send('Storage.clearDataForOrigin', { origin, storageTypes: 'local_storage,session_storage' })
-      await page.goto(url + route.path, { settle: 1800 })
-      const tag = `after-${route.label}-${w}`
-      if (!NO_SHOTS) R.shots.push(path.basename(await page.screenshot(path.join(SHOTS, `${tag}-fold.png`))))
-      const height = await page.eval(fn(P.scrollThrough))
-      const facts = await page.eval(fn(P.domFacts))
-      const overflow = await page.eval(fn(P.overflowCheck, w))
-      const images = await page.eval(fn(P.imagesCheck))
-      const contrastRes = await page.eval(fn(P.contrastCheck))
-      const targets = await page.eval(fn(P.targetsCheck))
-      const badHash = await page.eval(fn(P.hashTargets))
-      for (const l of await page.eval(fn(P.linksList))) allLinks.set(l.abs, l)
-      let axe = null
-      if ([390, 1440].includes(w)) {
-        axe = {}
-        const { axeSource } = await import('../../tools/axe.mjs')
-        for (const theme of ['light', 'dark']) {
-          try {
-            const ap = await cdp.newPage({ width: w, height: vh, dpr: mobile ? 2 : 1, mobile })
-            await ap.goto(`${url}${route.path}${route.path.includes('?') ? '&' : '?'}theme=${theme}`, { settle: 1800 })
-            await ap.eval(axeSource + ';true')
-            axe[theme] = await ap.eval(
-              `axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa','best-practice'] } }).then(r => r.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, n: v.nodes.length, nodes: v.nodes.slice(0, 4).map(n => n.target.join(' ')) })))`,
-            )
-            await ap.close()
-          } catch (e) {
-            axe[theme] = [{ id: 'axe-error', help: e.message.slice(0, 200), n: 1 }]
-          }
-        }
-      }
-      if (!NO_SHOTS) R.shots.push(path.basename(await page.screenshot(path.join(SHOTS, `${tag}-full.png`), { fullPage: true })))
-      const docUrl = url + route.path
-      const consoleErrors = page.console.filter((c) => c.type !== 'warning' && c.type !== 'log-warning').filter((c) => !(route.label === '404' && c.text.includes(docUrl) && /404/.test(c.text)))
-      const hydration = page.console.filter((c) => /hydrat|did not match|#418|#423|#425/i.test(c.text))
-      const failedReqs = page.requests.filter((r) => (r.failed && !r.canceled) || (r.status >= 400 && !(route.label === '404' && r.url === docUrl)))
-      const thirdParty = page.requests.filter((r) => r.url && /^https?:/.test(r.url) && !r.url.startsWith(origin))
-      const media = page.requests.filter((r) => /\.(mp3|wav|mp4|mov|ogg|m4a|webm)(\?|$)/i.test(r.url || ''))
-      const banned = page.requests.filter((r) => /firestore|googleapis|mapbox/i.test(r.url || ''))
-      const p = { route: route.label, width: w, height, facts, overflow, images, contrast: contrastRes, targets, badHash, axe, consoleErrors, hydration, failedReqs, thirdParty, media, banned, bytes: page.requests.reduce((s, r) => s + (r.bytes || 0), 0) }
-      R.pages.push(p)
-      const at = `${route.label}@${w}`
-      check('page', `${at} overflow`, overflow.overflow || overflow.offenderCount ? 'fail' : 'pass', overflow.overflow || overflow.offenderCount ? `laid out ${overflow.layout} wide, scrollWidth ${overflow.scrollWidth}, screen ${overflow.viewport}; ${overflow.offenders.map((o) => o.sel).join(', ')}` : '')
-      check('page', `${at} console`, consoleErrors.length ? 'fail' : 'pass', consoleErrors.map((c) => c.text.slice(0, 120)).join(' | '))
-      check('page', `${at} network`, failedReqs.length || thirdParty.length || media.length || banned.length ? 'fail' : 'pass', [...failedReqs.map((r) => `${r.status || r.failed} ${r.url}`), ...thirdParty.map((r) => `third-party ${r.url}`), ...media.map((r) => `media ${r.url}`)].join(' | ') || `${page.requests.length} requests, ${(p.bytes / 1024).toFixed(0)} KB`)
-      check('page', `${at} images`, images.broken.length || images.noAlt.length ? 'fail' : 'pass', [...images.broken.map((s) => `broken ${s}`), ...images.noAlt.map((s) => `no alt ${s}`)].join(' | ') || `${images.total} images`)
-      check('page', `${at} hash links`, badHash.length ? 'fail' : 'pass', badHash.join(', '))
-      check('page', `${at} contrast`, contrastRes.failCount ? 'fail' : 'pass', contrastRes.failCount ? contrastRes.failures.slice(0, 4).map((f) => `"${f.text}" ${f.ratio}`).join(' | ') : `${contrastRes.checked} text elements, lowest ${contrastRes.lowest[0]?.ratio ?? '-'}${contrastRes.complex ? `, ${contrastRes.complex} over images skipped` : ''}`)
-      check('page', `${at} targets`, targets.smallCount ? 'fail' : targets.spacedCount ? 'warn' : 'pass', targets.smallCount ? targets.small.slice(0, 4).map((t) => `"${t.text}" ${t.w}x${t.h}`).join(' | ') : targets.spacedCount ? `under 24px but spaced (allowed by 2.5.8, PLAN.md 8 asks for 24): ${targets.spaced.slice(0, 4).map((t) => `"${t.text}" ${t.w}x${t.h}`).join(' | ')}` : '')
-      check('page', `${at} structure`, facts.h1.length === 1 && facts.landmarks.main === 1 && facts.skipFirst && !facts.positiveTabindex && !facts.unnamedButtons ? 'pass' : 'fail', `h1 ${facts.h1.length}, main ${facts.landmarks.main}, skip first ${facts.skipFirst}, positive tabindex ${facts.positiveTabindex}, unnamed buttons ${facts.unnamedButtons}`)
-      if (hydration.length) check('page', `${at} hydration`, 'fail', hydration.map((c) => c.text.slice(0, 120)).join(' | '))
-      if (axe) for (const [theme, v] of Object.entries(axe)) check('axe', `${at} ${theme}`, v.length ? 'fail' : 'pass', v.map((x) => `${x.id} (${x.n}: ${x.nodes.join(' ; ')})`).join(', '))
-      await page.close()
+  const WIDTHS = [
+    { name: 'm320', width: 320, height: 568, dpr: 2, mobile: true },
+    { name: 'm390', width: 390, height: 844, dpr: 2, mobile: true, audit: true, horizon: true },
+    { name: 't768', width: 768, height: 1024, dpr: 2, mobile: true },
+    { name: 'd1280', width: 1280, height: 800, horizon: true },
+    { name: 'd1440', width: 1440, height: 900, audit: true, horizon: true, lcp: true },
+    { name: 'd1920', width: 1920, height: 1080 },
+  ]
+  for (const v of WIDTHS) {
+    const page = await open(v)
+    await page.goto(`${url}/`, { settle: 0 })
+    await sleep(4200)
+    await shot(page, `${v.name}-first.png`)
+    const first = await page.eval(STATE)
+    if (v.horizon) check('page', `${v.name}: the horizon and its notes on the first screen`, first.notesBottom <= first.vh, `${first.notesBottom} of ${first.vh}`)
+    check('page', `${v.name}: the name on two lines`, first.h1Lines === 2, `${first.h1Lines} lines`)
+    check('page', `${v.name}: the light arrived (canvas shown)`, first.canvas === '1', `opacity ${first.canvas}`)
+    for (const id of ['work', 'background', 'contact']) {
+      await page.eval(`document.getElementById('${id}').scrollIntoView({ behavior: 'instant' }); window.scrollBy(0, -${v.width < 1000 ? 60 : 72})`)
+      await sleep(1600)
+      await shot(page, `${v.name}-${id}.png`)
     }
-  }
-  const fontFamilies = [...new Set(R.pages.flatMap((p) => p.facts.fonts.map((f) => f.replace(/ [\d ]+$/, '').replace(/ normal$/, ''))))]
-  // the ... Fallback faces are fonts.css's local('Georgia') faces with size-adjust, so the swap barely moves anything (no file)
-  check('fonts', 'only Cinzel, EB Garamond and Marcellus SC', fontFamilies.length && fontFamilies.every((f) => /^(Cinzel|EB Garamond|Marcellus SC|Cinzel Fallback|Garamond Fallback|Marcellus Fallback)$/.test(f)) ? 'pass' : 'fail', fontFamilies.join(', '))
-
-  // ---------- 7. links ----------
-  log('links')
-  for (const [abs, l] of allLinks) {
-    if (!/^https?:/.test(abs)) continue
-    if (abs.startsWith(origin)) {
-      if ((l.href || '').startsWith('#')) continue // in-page links: checked by the hash-target check
-      const r = await fetch(abs)
-      R.links.internal.push({ href: l.href, status: r.status })
+    await page.eval('window.scrollTo({ top: 0, behavior: "instant" })')
+    await sleep(400)
+    await scrollThrough(page, Math.round(v.height * 0.4))
+    const s = await page.eval(STATE)
+    const errors = page.console.filter((c) => c.type !== 'warning')
+    check('page', `${v.name}: no console errors`, errors.length === 0, errors.slice(0, 3).map((e) => e.text).join(' | '))
+    check('page', `${v.name}: no CSP reports`, s.qa.csp.length === 0, JSON.stringify(s.qa.csp.slice(0, 2)))
+    const failed = page.requests.filter((r) => r.failed && !r.canceled)
+    const third = page.requests.filter((r) => r.url && !r.url.startsWith(url) && !/^data:/.test(r.url))
+    check('page', `${v.name}: no failed or third-party requests`, !failed.length && !third.length, [...failed, ...third].map((r) => r.url).slice(0, 3).join(', '))
+    check('page', `${v.name}: one h1, in Albert Sans, loaded`, s.h1s === 1 && /^"?Albert Sans/.test(s.h1Font) && s.albert, `${s.h1s}, ${s.h1Font.slice(0, 40)}, ${s.albert}`)
+    check('page', `${v.name}: no sideways scroll`, s.scrollW <= s.clientW, `${s.scrollW} vs ${s.clientW}`)
+    check('page', `${v.name}: every settle landed`, s.pre === 0, `${s.pre} still hidden`)
+    check('page', `${v.name}: the nav has its backing below the top`, s.navSolid)
+    const cls = s.qa.ls.filter((x) => !x.recent).reduce((n, x) => n + x.value, 0)
+    check('page', `${v.name}: layout shift at most 0.02`, cls <= 0.02, cls.toFixed(4))
+    check('page', `${v.name}: page at most ${PAGE_HEIGHT_MAX}px`, s.height <= PAGE_HEIGHT_MAX, `${s.height}px`)
+    R.measurements[`height${v.name}`] = s.height
+    if (v.lcp) {
+      const lcp = s.qa.lcp.at(-1)
+      R.measurements.lcp = lcp
+      R.measurements.fcp = s.qa.fcp
+      check('page', `${v.name}: the LCP element is the name, within 200ms of first paint`, !!lcp?.inH1 && lcp.at - s.qa.fcp <= 200, `${JSON.stringify(lcp)}, FCP ${s.qa.fcp}ms`)
     }
-  }
-  const badInternal = R.links.internal.filter((l) => l.status !== 200)
-  check('links', 'internal', badInternal.length ? 'fail' : 'pass', badInternal.map((l) => `${l.status} ${l.href}`).join(', ') || `${R.links.internal.length} same-origin links`)
-  if (!FAST) {
-    // r1 M22: every link is logged as it is checked; the step has a hard
-    // deadline; a timeout or a 5xx from a host the site links on purpose is a
-    // warning (their outage is not our bug), a 4xx anywhere is a failure.
-    const KNOWN = /(^|\.)(github\.com|linkedin\.com|instagram\.com|viaere\.com|esvotech\.com|cal\.com|interview-lens\.com|ayroescobar\.com)$/
-    const ext = [...allLinks.keys()].filter((h) => /^https?:/.test(h) && !h.startsWith(origin))
-    const deadline = Date.now() + 75000
-    for (const href of ext) {
-      let status = 0
-      if (Date.now() > deadline) {
-        status = 'skipped (step deadline)'
-      } else {
-        try {
-          const ctl = AbortSignal.timeout(10000)
-          let r = await fetch(href, { method: 'HEAD', redirect: 'follow', signal: ctl, headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) site-link-check' } })
-          if (r.status === 405 || r.status === 404) r = await fetch(href, { redirect: 'follow', signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) site-link-check' } })
-          status = r.status
-        } catch (e) {
-          status = `error ${e.name}`
-        }
-      }
-      console.log(`    link ${status} ${href}`)
-      R.links.external.push({ href, status })
-    }
-    const hostOf = (h) => {
-      try {
-        return new URL(h).hostname
-      } catch {
-        return ''
-      }
-    }
-    const soft = (l) =>
-      [999, 403, 429].includes(l.status) ||
-      /^skipped/.test(String(l.status)) ||
-      (KNOWN.test(hostOf(l.href)) && (typeof l.status !== 'number' || l.status >= 500))
-    const unverifiable = R.links.external.filter(soft)
-    const broken = R.links.external.filter((l) => !soft(l) && !(typeof l.status === 'number' && l.status < 400))
-    check('links', 'external', broken.length ? 'fail' : unverifiable.length ? 'warn' : 'pass', [...broken.map((l) => `${l.status} ${l.href}`), ...unverifiable.map((l) => `unverifiable ${l.status} ${l.href}`)].join(', ') || `${R.links.external.length} external links`)
-  }
-
-  // ---------- 8. motion: reduced, paused, motion off ----------
-  log('motion')
-  const motionProbe = async (label, { reduce = false, query = '', act = null } = {}) => {
-    const page = await cdp.newPage({ width: 1440, height: 900 })
-    await page.addInitScript(fn(P.rafCounterInit))
-    await page.send('Storage.clearDataForOrigin', { origin, storageTypes: 'local_storage,session_storage' })
-    if (reduce) await page.media([{ name: 'prefers-reduced-motion', value: 'reduce' }])
-    await page.goto(`${url}/${query}`, { settle: 0 })
-    await sleep(3500)
-    if (act) {
-      await page.eval(act)
+    if (v.audit) {
+      await page.eval('window.scrollTo({ top: 0, behavior: "instant" })')
       await sleep(600)
+      const a = await page.eval(AUDIT)
+      R.measurements[`lowestContrast${v.name}`] = a.lowest
+      check('audit', `${v.name}: no text under 13px`, !a.small.length, a.small.slice(0, 3).join(' | '))
+      check('audit', `${v.name}: tap targets at least 44px`, !a.taps.length, a.taps.slice(0, 4).join(' | '))
+      check('audit', `${v.name}: AA contrast on the real ground`, !a.low.length, a.low.slice(0, 4).join(' | ') || `lowest ${a.lowest}:1`)
     }
-    await page.eval('window.__qa.raf = 0')
-    await sleep(3000)
-    const res = await page.eval(`({
-      raf: window.__qa.raf,
-      canvasOn: !!document.querySelector('.frieze-canvas.on'),
-      tier: document.documentElement.dataset.tier,
-      motion: document.documentElement.dataset.motion,
-      paused: window.__stats ? window.__stats.paused : null,
-    })`)
-    res.animations = await page.eval(fn(P.runningAnimations))
-    await page.close()
-    R.motion[label] = res
-    return res
+    await close(page, 'page')
   }
-  const rm = await motionProbe('reduced', { reduce: true })
-  check('motion', 'reduced motion', rm.raf === 0 && !rm.canvasOn && rm.tier === 'still' && !rm.animations.length ? 'pass' : 'fail', `rAF ${rm.raf} in 3 s, canvas on ${rm.canvasOn}, tier ${rm.tier}, long animations ${rm.animations.length}`)
-  const paused = await motionProbe('paused', { query: '?tier=full', act: `[...document.querySelectorAll('.ctl')].find((b) => /pause/.test(b.textContent))?.click()` })
-  check('motion', 'pause the scene stops every frame', paused.raf === 0 && paused.paused === true ? 'pass' : 'fail', `rAF ${paused.raf} in 3 s after "pause the scene", __stats.paused ${paused.paused}`)
-  const off = await motionProbe('motion-off', { query: '?tier=full', act: `[...document.querySelectorAll('.ctl')].find((b) => /motion off/.test(b.textContent))?.click()` })
-  check('motion', 'motion off: the poster, no loop', off.raf === 0 && !off.canvasOn && off.tier === 'still' ? 'pass' : 'fail', `rAF ${off.raf} in 3 s after "motion off", canvas on ${off.canvasOn}, tier ${off.tier}, data-motion ${off.motion}`)
 
-  // ---------- 9. keyboard ----------
+  // ---------- 5b. contrast on the real pixels ----------
+  // Every text run measured against the pixels under it: the text is made transparent (CSP bypassed for
+  // this tab only), the screen is captured, and the text color is compared with the darkest and the
+  // lightest pixel inside each line box. Grain, the live light and the nav backing are all in the pixels.
+  log('contrast on the real pixels')
+  try {
+    const { default: sharp } = await import('../../tools/sharp.mjs')
+    const lum = (c) => {
+      const [r, g, b] = c.map((v) => {
+        v /= 255
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const ratio = (a, b) => {
+      const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p)
+      return (x + 0.05) / (y + 0.05)
+    }
+    const RUNS = `(() => {
+      const out = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const el = n.parentElement;
+        if (!n.textContent.trim() || el.closest('[aria-hidden="true"], .sr, .skip')) continue;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) continue;
+        const range = document.createRange(); range.selectNodeContents(n);
+        for (const r of range.getClientRects()) {
+          if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+          const nav = document.getElementById('nav').getBoundingClientRect();
+          if (!el.closest('#nav') && r.top < nav.bottom) continue;
+          out.push({ text: n.textContent.trim().slice(0, 28), color: cs.color.match(/[\\d.]+/g).slice(0, 3).map(Number), size: parseFloat(cs.fontSize), weight: +cs.fontWeight, x: r.left, y: r.top, w: r.width, h: r.height });
+        }
+      }
+      return out;
+    })()`
+    const HIDE = `(() => { const s = document.createElement('style'); s.id = 'qa-hide'; s.textContent = '*{color:transparent!important;text-decoration-color:transparent!important;caret-color:transparent!important}'; document.head.append(s); })()`
+    for (const v of [{ name: 'm390', width: 390, height: 844, dpr: 2, mobile: true }, { name: 'd1440', width: 1440, height: 900 }]) {
+      const page = await open(v)
+      await page.send('Page.setBypassCSP', { enabled: true })
+      await page.goto(`${url}/`, { settle: 0 })
+      await sleep(4200)
+      const fails = []
+      let lowest = { r: 99 }
+      let runs = 0
+      for (const at of ['top', 'work', 'background', 'contact', 'end']) {
+        if (at === 'end') await page.eval('window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })')
+        else if (at !== 'top') await page.eval(`document.getElementById('${at}').scrollIntoView({ behavior: 'instant' }); window.scrollBy(0, -${v.width < 1000 ? 60 : 72})`)
+        await sleep(at === 'top' ? 0 : 1800)
+        const list = await page.eval(RUNS)
+        await page.eval(HIDE)
+        await sleep(60)
+        const file = path.join(OUT, `.pixels-${v.name}-${at}.png`)
+        await page.screenshot(file)
+        await page.eval(`document.getElementById('qa-hide').remove()`)
+        const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+        const d = v.dpr || 1
+        for (const t of list) {
+          let lo = null
+          let hi = null
+          const x0 = Math.max(0, Math.floor(t.x * d)), x1 = Math.min(info.width, Math.ceil((t.x + t.w) * d))
+          const y0 = Math.max(0, Math.floor(t.y * d)), y1 = Math.min(info.height, Math.ceil((t.y + t.h) * d))
+          for (let y = y0; y < y1; y++) {
+            for (let x = x0; x < x1; x++) {
+              const i = (y * info.width + x) * 3
+              const px = [data[i], data[i + 1], data[i + 2]]
+              const l = lum(px)
+              if (!lo || l < lo.l) lo = { l, px }
+              if (!hi || l > hi.l) hi = { l, px }
+            }
+          }
+          if (!lo) continue
+          runs++
+          const r = Math.min(ratio(t.color, lo.px), ratio(t.color, hi.px))
+          const large = t.size >= 24 || (t.size >= 18.66 && t.weight >= 700)
+          if (r < lowest.r) lowest = { r, text: t.text, at }
+          if (r < (large ? 3 : 4.5)) fails.push(`${at} "${t.text}" ${r.toFixed(2)}`)
+        }
+      }
+      R.measurements[`pixelContrast${v.name}`] = { lowest: +lowest.r.toFixed(2), text: lowest.text, where: lowest.at, runs }
+      check('pixels', `${v.name}: every text run AA against the darkest and lightest pixel under it`, !fails.length, fails.slice(0, 4).join(' | ') || `${runs} runs, lowest ${lowest.r.toFixed(2)}:1 ("${lowest.text}", ${lowest.at})`)
+      await close(page, 'pixels')
+    }
+  } catch (e) {
+    check('pixels', 'measured', false, `${e.message} (npm run tools)`)
+  }
+
+  // ---------- 6. reduced motion ----------
+  log('reduced motion')
+  for (const v of [{ name: 'm390', width: 390, height: 844, dpr: 2, mobile: true }, { name: 'd1280', width: 1280, height: 800 }]) {
+    const page = await open({ ...v, reduced: true })
+    await page.goto(`${url}/`, { settle: 0 })
+    await sleep(900)
+    await shot(page, `${v.name}-reduced-first.png`)
+    const s = await page.eval(STATE)
+    const faded = await page.eval(`[...document.querySelectorAll('body *')].filter((el) => !el.closest('.field, .sr') && parseFloat(getComputedStyle(el).opacity) < 1).map((el) => el.tagName + '.' + el.className).slice(0, 5)`)
+    const anims = await page.eval('document.getAnimations().length')
+    check('reduced', `${v.name}: nothing under opacity 1`, !faded.length, faded.join(', '))
+    check('reduced', `${v.name}: the canvas never shows, the still light is the page`, s.canvas === '0' && s.qa.draws === 0, `opacity ${s.canvas}, ${s.qa.draws} draws`)
+    check('reduced', `${v.name}: no animation runs`, anims === 0 && s.heroAnims === 0, `${anims} animations`)
+    check('reduced', `${v.name}: nothing waits for a settle`, s.pre === 0, `${s.pre}`)
+    for (const id of ['work', 'contact']) {
+      await page.eval(`document.getElementById('${id}').scrollIntoView({ behavior: 'instant' }); window.scrollBy(0, -${v.width < 1000 ? 60 : 72})`)
+      await sleep(300)
+      await shot(page, `${v.name}-reduced-${id}.png`)
+    }
+    await close(page, 'reduced')
+  }
+
+  // ---------- 7. the 404 ----------
+  log('404')
+  {
+    const page = await open({ width: 1440, height: 900 })
+    await page.goto(`${url}/nothing-here`, { settle: 1600 })
+    const nf = await page.eval(`({ h1: document.querySelectorAll('h1').length, home: [...document.querySelectorAll('a')].some((a) => a.getAttribute('href') === '/' && /home page/i.test(a.textContent)), noindex: !!document.querySelector('meta[name="robots"][content="noindex"]'), csp: window.__qa.csp.length })`)
+    check('404', 'one h1, the way home, noindex, no CSP report', nf.h1 === 1 && nf.home && nf.noindex && nf.csp === 0, JSON.stringify(nf))
+    const errors = page.console.filter((c) => c.type !== 'warning' && !/status of 404/.test(c.text))
+    check('404', 'no console errors', !errors.length, errors.map((e) => e.text).slice(0, 2).join(' | '))
+    await shot(page, 'd1440-404.png')
+    await close(page, '404')
+  }
+
+  // ---------- 8. the font 3s late ----------
+  log('font held back')
+  for (const v of [{ width: 390, height: 844, dpr: 2, mobile: true }, { width: 1280, height: 800 }]) {
+    const page = await open(v)
+    await page.send('Fetch.enable', { patterns: [{ urlPattern: '*.woff2', requestStage: 'Request' }] })
+    page.on('Fetch.requestPaused', (p) => setTimeout(() => page.send('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {}), 3000))
+    await page.goto(`${url}/`, { settle: 0 })
+    await sleep(5200)
+    const r = await page.eval(`({ cls: window.__qa.ls.filter((s) => !s.recent).reduce((n, s) => n + s.value, 0), albert: document.fonts.check('300 40px "Albert Sans"') })`)
+    R.measurements[`clsFontLate${v.width}`] = +r.cls.toFixed(4)
+    check('font', `${v.width}: layout shift at most 0.02 with the font 3s late`, r.cls <= 0.02 && r.albert, `${r.cls.toFixed(4)}, loaded ${r.albert}`)
+    await close(page, 'font')
+  }
+
+  // ---------- 9. the light ----------
+  log('the light')
+  {
+    const page = await open({ width: 1440, height: 900 })
+    await page.goto(`${url}/`, { settle: 0 })
+    await sleep(4000)
+    const sample = `(() => { const c = document.querySelector('.field-c'); const g = c.getContext('2d'); return Array.from(g.getImageData(0, 0, c.width, c.height).data).filter((_, i) => i % 4 === 1); })()`
+    const a = await page.eval(sample)
+    let d0 = await page.eval('window.__qa.draws')
+    await sleep(5000)
+    let d1 = await page.eval('window.__qa.draws')
+    const idleRate = (d1 - d0) / 5
+    R.measurements.idleDrawsPerSecond = +idleRate.toFixed(2)
+    check('light', 'settled, the light draws at most twice a second (no frame loop)', idleRate <= 2 && idleRate > 0, `${idleRate.toFixed(2)} draws a second`)
+    await sleep(5000)
+    const b = await page.eval(sample)
+    const diffs = a.map((v, i) => Math.abs(v - b[i]))
+    const mean = diffs.reduce((n, x) => n + x, 0) / diffs.length
+    R.measurements.drift10s = { mean: +mean.toFixed(2), max: Math.max(...diffs) }
+    check('light', 'it drifts: changed after 10 seconds, never by much', mean > 0.05 && Math.max(...diffs) <= 12, `mean ${mean.toFixed(2)}, max ${Math.max(...diffs)} levels`)
+    d0 = await page.eval('window.__qa.draws')
+    await page.eval(`document.getElementById('contact').scrollIntoView({ behavior: 'instant' })`)
+    await sleep(1000)
+    d1 = await page.eval('window.__qa.draws')
+    check('light', 'it follows a scroll at up to 15 draws a second', d1 - d0 >= 8 && d1 - d0 <= 17, `${d1 - d0} draws in the second after a jump`)
+    await sleep(8000)
+    d0 = await page.eval('window.__qa.draws')
+    await sleep(3000)
+    d1 = await page.eval('window.__qa.draws')
+    check('light', 'and settles again', (d1 - d0) / 3 <= 2, `${((d1 - d0) / 3).toFixed(2)} draws a second`)
+    await close(page, 'light')
+  }
+
+  // ---------- 10. the copy button ----------
+  log('copy')
+  for (const v of [{ width: 390, height: 844, dpr: 2, mobile: true }, { width: 1440, height: 900 }]) {
+    const page = await open(v)
+    await cdp.send('Browser.grantPermissions', { origin: url, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] })
+    await page.goto(`${url}/`, { settle: 1200 })
+    await page.eval(`document.getElementById('contact').scrollIntoView({ behavior: 'instant' })`)
+    await sleep(400)
+    const box = await page.eval(`(() => { const r = document.querySelector('.copy').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`)
+    await page.click(box.x, box.y)
+    await sleep(500)
+    const r = await page.eval(`(async () => ({ label: document.querySelector('.copy').textContent, status: document.querySelector('.close [role="status"]').textContent, clip: await navigator.clipboard.readText().catch(() => null) }))()`)
+    check('copy', `${v.width}: Copy puts the address on the clipboard and says so`, /^Copied/.test(r.label) && /copied/i.test(r.status) && r.clip === 'ayro@esvotech.com', JSON.stringify(r))
+    if (v.width === 1440) await shot(page, 'd1440-contact-copied.png')
+    await close(page, 'copy')
+  }
+
+  // ---------- 11. keyboard ----------
   log('keyboard')
   {
-    const page = await cdp.newPage({ width: 1440, height: 900 })
-    await page.send('Storage.clearDataForOrigin', { origin, storageTypes: 'local_storage,session_storage' })
-    await page.goto(`${url}/`, { settle: 1800 })
-    const seq = []
-    for (let i = 0; i < 90; i++) {
+    const page = await open({ width: 1440, height: 900 })
+    await page.goto(`${url}/`, { settle: 1500 })
+    const stops = []
+    for (let i = 0; i < 20; i++) {
       await page.key('Tab')
-      await sleep(40)
-      const f = await page.eval(fn(P.focusInfo))
-      if (f.tag === 'body' || (seq.length && f.name === seq[0].name && f.href === seq[0].href)) break
-      seq.push(f)
+      await sleep(700) // focus scrolls the control into view, smoothly when motion is allowed
+      stops.push(
+        await page.eval(`(() => { const el = document.activeElement; const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return { label: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 28), ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2, color: cs.outlineColor, hidden: r.bottom < 0 || r.top > innerHeight }; })()`),
+      )
     }
-    const noRing = seq.filter((f) => !f.outline && !f.shadow)
-    const obscured = seq.filter((f) => f.obscured)
-    check('keyboard', 'skip link first', seq[0] && /skip/i.test(seq[0].name) ? 'pass' : 'fail', seq[0]?.name)
-    check('keyboard', 'visible focus', noRing.length ? 'fail' : 'pass', noRing.slice(0, 5).map((f) => `${f.tag} "${f.name}"`).join(', ') || `${seq.length} stops, all with a ring`)
-    check('keyboard', 'focus not obscured', obscured.length ? 'fail' : 'pass', obscured.slice(0, 5).map((f) => `${f.tag} "${f.name}"`).join(', '))
-    // v5: the skip link, the wordmark, the four nav words, the theme switch, the quiet switch, the neck's
-    // coffee chat, then the hero's coffee chat, email, LinkedIn and GitHub, then the cards' links (Esvo
-    // first), the contact coffee chat, the email, copy, the three links, the footer links, the scene controls.
-    const EXPECT = [
-      ['skip link', (f) => /skip/i.test(f.name)],
-      ['name', (f) => /^ayro escobar$/i.test(f.name)],
-      ...SECTION_IDS.map((id) => [`nav ${id}`, (f) => f.tag === 'a' && f.href === `#${id}` && !/^ayro escobar$/i.test(f.name)]),
-      ['theme', (f) => /^dark theme$/i.test(f.name)],
-      ['quiet', (f) => /^quiet/i.test(f.name)],
-      ['neck coffee', (f) => /^https:\/\/cal\.com\//.test(f.href || '')],
-      ['coffee', (f) => /^https:\/\/cal\.com\//.test(f.href || '')],
-      ['hero email', (f) => /^mailto:/.test(f.href || '')],
-      ['LinkedIn', (f) => /linkedin\.com\//.test(f.href || '')],
-      ['GitHub', (f) => /github\.com\/AyroEscobar$/.test(f.href || '')],
-      ['visit esvotech.com', (f) => /esvotech\.com/.test(f.href || '')],
-      ['visit viaere.com', (f) => /viaere\.com/.test(f.href || '')],
-      ['contact coffee', (f) => /^https:\/\/cal\.com\//.test(f.href || '')],
-      ['contact email', (f) => /^mailto:/.test(f.href || '') && /esvotech/.test(f.name)],
-      ['copy', (f) => /copy/i.test(f.name)],
-      ['GitHub (elsewhere)', (f) => /github\.com\/AyroEscobar$/.test(f.href || '')],
-      ['scene controls', (f) => /pause the scene|play the scene/i.test(f.name)],
-    ]
-    let j = 0
-    for (const f of seq) if (j < EXPECT.length && EXPECT[j][1](f)) j++
-    const missing = EXPECT.filter(([, m]) => !seq.some(m)).map(([n]) => n)
-    check('keyboard', 'tab order spec', j === EXPECT.length ? 'pass' : 'fail', j === EXPECT.length ? 'skip, name, four nav words, theme, quiet, coffee (neck), coffee, email, LinkedIn, GitHub, the two cards, contact coffee, contact email, copy, links, scene controls' : missing.length ? `never reached: ${missing.join(', ')}` : `out of order at "${EXPECT[j][0]}"`)
-
-    // Enter on a nav word lands the heading below the pill.
-    const rail = await page.eval(`!!document.querySelector('nav a[href="#check-out"]')`)
-    if (rail) {
-      // The tab walk can end with a focus scroll still in flight: jump to the top
-      // without animation and wait for scrollY to hold still before pressing Enter.
-      await page.eval(`new Promise((done) => {
-        window.scrollTo({ top: 0, behavior: 'instant' })
-        let last = -1, still = 0
-        const t = setInterval(() => {
-          still = window.scrollY === last ? still + 1 : 0
-          last = window.scrollY
-          if (still >= 4) { clearInterval(t); done() }
-        }, 25)
-      })`)
-      await page.eval(`document.querySelector('nav a[href="#experience"]').focus({ preventScroll: true })`)
-      await page.key('Enter')
-      await sleep(1600)
-      const pos = await page.eval(`(() => { const h = document.getElementById('experience-h').getBoundingClientRect(); const b = document.querySelector('.neck .neck-row').getBoundingClientRect().bottom; const cur = document.querySelector('.neck .nav [aria-current="true"]'); return { top: Math.round(h.top), bar: Math.round(b), vh: innerHeight, current: cur ? cur.getAttribute('href') : null } })()`)
-      check('keyboard', 'nav word lands below the nav', pos.top >= pos.bar && pos.top < pos.vh ? 'pass' : 'fail', `heading top ${pos.top}, nav bottom ${pos.bar}`)
-      check('nav', 'aria-current tracks the section', pos.current === '#experience' ? 'pass' : 'fail', `aria-current on "${pos.current}" after jumping to experience`)
-    }
-    R.keyboard = { sequence: seq }
-    await page.close()
+    check('keyboard', 'the skip link is the first stop', /^Skip to content$/.test(stops[0].label), stops[0].label)
+    const noRing = stops.filter((s) => !s.ring)
+    check('keyboard', 'every stop shows the 2px steel ring', !noRing.length && stops.every((s) => /52, 88, 124/.test(s.color)), noRing.map((s) => s.label).join(', '))
+    check('keyboard', 'no focused control is off screen', stops.every((s) => !s.hidden), stops.filter((s) => s.hidden).map((s) => s.label).join(', '))
+    R.measurements.tabOrder = stops.map((s) => s.label)
+    await close(page, 'keyboard')
   }
 
-  // ---------- 10. interaction states: the copy toast, quiet ----------
-  log('interaction states')
-  for (const w of [390, 1440]) {
-    const mobile = w < 720
-    const page = await cdp.newPage({ width: w, height: mobile ? 844 : 900, dpr: mobile ? 2 : 1, mobile })
-    await page.send('Storage.clearDataForOrigin', { origin, storageTypes: 'local_storage,session_storage' })
-    await page.goto(`${url}/`, { settle: 1800 })
-    await page.eval(`document.querySelector('#contact .email-row button').scrollIntoView({ block: 'center', behavior: 'instant' })`)
-    await sleep(400)
-    await page.eval(`document.querySelector('#contact .email-row button').click()`)
-    await sleep(500)
-    if (!NO_SHOTS) R.shots.push(path.basename(await page.screenshot(path.join(SHOTS, `after-state-${w}-copied.png`))))
-    const said = await page.eval(`document.querySelector('#contact .email-row [role="status"]')?.textContent.trim() || ''`)
-    const pill = await page.eval(`document.querySelector('#contact .email-row button')?.textContent.trim() || ''`)
-    check('interaction', `copy email status @${w}`, said === 'email copied' && pill === 'copied' ? 'pass' : 'fail', `the status region says "${said}", the pill reads "${pill}"`)
-    await page.close()
-    const q = await cdp.newPage({ width: w, height: mobile ? 844 : 900, dpr: mobile ? 2 : 1, mobile })
-    await q.goto(`${url}/?quiet=1`, { settle: 800 })
-    if (!NO_SHOTS) R.shots.push(path.basename(await q.screenshot(path.join(SHOTS, `after-state-${w}-quiet.png`))))
-    await q.close()
-  }
-
-  // Print: the nav, buttons and the first screen hidden (the print masthead stands in).
-  {
-    const page = await cdp.newPage({ width: 816, height: 1056 })
-    await page.goto(`${url}/`, { settle: 600 })
-    await page.media([{ name: 'print', value: '' }])
-    await page.send('Emulation.setEmulatedMedia', { media: 'print' })
-    const pr = await page.eval(`(() => { const vis = (s) => [...document.querySelectorAll(s)].filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0).length; return { canvas: vis('canvas'), buttons: vis('button'), nav: vis('nav'), bg: getComputedStyle(document.body).backgroundColor } })()`)
-    check('print', 'print hides chrome', !pr.canvas && !pr.buttons && !pr.nav ? 'pass' : 'fail', `visible in print: canvas ${pr.canvas}, buttons ${pr.buttons}, nav ${pr.nav}; body ${pr.bg}`)
-    await page.close()
-  }
-
-  // ---------- 10b. r1 regressions that still apply in v2 (T2, T6, T9, T12, T14) ----------
-  // v1's map, rail, stops sheet, ping and clock are gone (DESIGN.md 7.2), and so are their checks
-  // (T5, T11, T13, T15). What they protected that still matters is checked here or in scene-checks.
-  log('r1 regressions')
-  {
-    // T2 and T6: a way to write to him on the first screen; the name high on a phone. 393x659 and 390x664
-    // are what Safari shows at load on an iPhone 15 Pro and 14 (the toolbars take the rest of the screen),
-    // 375x667 is the whole screen of an SE; there both buttons must end on the first screen too.
-    for (const [w, h] of [[390, 844], [393, 659], [390, 664], [375, 667], [360, 780], [1440, 900]]) {
-      const mobile = w < 720
-      const page = await cdp.newPage({ width: w, height: h, dpr: mobile ? 2 : 1, mobile })
-      await page.goto(`${url}/`, { settle: 1200 })
-      const c = await page.eval(`(() => {
-        const m = document.querySelector('#top a[href^="mailto:"]')
-        const acts = document.querySelector('#top .acts')
-        const h1 = document.querySelector('h1')
-        const sheet = document.querySelector('.hero-plate')
-        return { mail: m ? Math.round(m.getBoundingClientRect().bottom) : null, acts: acts ? Math.round(acts.getBoundingClientRect().bottom) : null, vh: innerHeight, h1: Math.round(h1.getBoundingClientRect().top), h1b: Math.round(h1.getBoundingClientRect().bottom), sheet: Math.round(sheet.getBoundingClientRect().top), sw: document.documentElement.scrollWidth, iw: innerWidth }
-      })()`)
-      check('r1', `T2 email on the first screen @${w}x${h}`, c.mail != null && c.mail <= c.vh ? 'pass' : 'fail', `the hero email pill ends at ${c.mail} of ${c.vh}`)
-      // on Safari's first screen of an iPhone 15 Pro the buttons row ends at 640 or less (a thumb's margin)
-      if (h < 700) check('r1', `both buttons on the first screen @${w}x${h}`, c.acts != null && c.acts <= Math.min(c.vh, w === 393 ? 640 : c.vh) ? 'pass' : 'fail', `the coffee chat and email row ends at ${c.acts} of ${c.vh}${w === 393 ? ' (at most 640)' : ''}`)
-      // v5: the frieze (the man and the disk) takes the top of a phone and the plate sits under it, so the
-      // plate starts in the lower 60% and the name is whole on the first screen
-      if (mobile) check('r1', `T6 name on the first screen on a phone @${w}x${h}`, c.sheet >= h * 0.4 && c.h1b <= h && c.sw <= w && c.iw === w ? 'pass' : 'fail', `plate top ${c.sheet} (at least ${Math.round(h * 0.4)}), h1 ${c.h1} to ${c.h1b} of ${h}, scrollWidth ${c.sw}`)
-      await page.close()
-    }
-
-    // T14: WCAG 1.4.12 text spacing at 320 and 390: no sideways scroll, the name and the menu button stay in.
-    for (const w of [320, 390]) {
-      const page = await cdp.newPage({ width: w, height: 800, dpr: 2, mobile: true })
-      await page.goto(`${url}/`, { settle: 800 })
-      const r = await page.eval(`new Promise((done) => {
-        const s = document.createElement('style')
-        s.textContent = '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }'
-        document.head.appendChild(s)
-        setTimeout(() => {
-          const h1 = document.querySelector('h1')
-          const b = h1.getBoundingClientRect()
-          const q = document.querySelector('.neck .menu-btn').getBoundingClientRect()
-          done({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, iw: innerWidth, h1Clip: h1.scrollWidth > h1.clientWidth + 1 || b.right > innerWidth + 1, quietRight: Math.round(q.right) })
-        }, 400)
-      })`)
-      check('r1', `T14 text spacing @${w}`, r.sw === r.cw && r.iw === w && !r.h1Clip && r.quietRight <= w ? 'pass' : 'fail', `scrollWidth ${r.sw}, clientWidth ${r.cw}, layout ${r.iw}, h1 clipped ${r.h1Clip}, menu button right edge ${r.quietRight}`)
-      await page.close()
-    }
-
-    // At 1440, everything mounted: no monospace at all (v2), boxes only for plates (T9).
-    {
-      const page = await cdp.newPage({ width: 1440, height: 900 })
-      await page.goto(`${url}/`, { settle: 1200 })
-      await page.eval(fn(P.scrollThrough))
-      const m = await page.eval(fn(P.monoShare))
-      const b = await page.eval(fn(P.borderedBoxes))
-      check('v5', 'no monospace anywhere', m.mono === 0 ? 'pass' : 'fail', `${m.mono} of ${m.total} visible text nodes are monospace (must be 0: no monospace face ships)`)
-      check('r1', 'T9 bordered boxes at 1440', b.count < 40 ? 'pass' : 'fail', `${b.count} fully bordered elements in main (under 40): ${b.sample.join(', ')}`)
-      await page.close()
-    }
-
-    // T12: fonts held back 500 ms must not move the page, on desktop and on a phone.
-    {
-      const slow = await serveDist({ port: Number(process.env.SERVE_PORT2 || 0), delay: (p) => (/\.woff2$/.test(p) ? 500 : 0) })
-      const shifts = []
-      for (const [w, h, mobile] of [[1280, 800, false], [1440, 900, false], [1920, 1080, false], [390, 844, true]]) {
-        const page = await cdp.newPage({ width: w, height: h, dpr: mobile ? 2 : 1, mobile })
-        await page.addInitScript(fn(P.clsInit))
-        await page.send('Storage.clearDataForOrigin', { origin: new URL(slow.url).origin, storageTypes: 'local_storage,session_storage' })
-        await page.goto(`${slow.url}/`, { settle: 2000 })
-        shifts.push([w, await page.eval('Math.round(window.__cls * 10000) / 10000')])
-        await page.close()
+  // ---------- 12. axe ----------
+  log('axe')
+  try {
+    const { axeSource } = await import('../../tools/axe.mjs')
+    for (const [route, p] of [['home', '/'], ['404', '/nothing-here']]) {
+      for (const v of [{ width: 390, height: 844, dpr: 2, mobile: true }, { width: 1440, height: 900 }]) {
+        const page = await open(v)
+        await page.goto(`${url}${p}`, { settle: 1500 })
+        await page.eval(axeSource + ';true')
+        const res = await page.eval(`axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa','best-practice'] } }).then((r) => r.violations.map((v) => ({ id: v.id, n: v.nodes.length, nodes: v.nodes.slice(0, 3).map((x) => x.target.join(' ')) })))`)
+        check('axe', `${route}@${v.width}`, !res.length, res.map((x) => `${x.id} (${x.n}: ${x.nodes.join(' ; ')})`).join(', '))
+        await close(page, 'axe')
       }
-      slow.server.close()
-      check('r1', 'T12 no shift when the fonts arrive late', shifts.every(([, v]) => v <= 0.02) ? 'pass' : 'fail', shifts.map(([w, v]) => `${w}: CLS ${v}`).join(', '))
-      // and the first screen holds still: 0.000 to three places at 1440 and on a phone, fonts late or not
-      const main = shifts.filter(([w]) => w === 1440 || w === 390)
-      check('page', 'CLS 0.000 at 1440 and 390', main.length === 2 && main.every(([, v]) => v < 0.0005) ? 'pass' : 'fail', main.map(([w, v]) => `${w}: ${v}`).join(', ') + ' (under 0.0005, fonts held back 500 ms)')
     }
+  } catch (e) {
+    check('axe', 'axe ran', false, `${e.message} (npm run tools)`)
   }
 
-  // ---------- 10c. the page, theme and scene checks (they replaced v4's glass checks) ----------
-  log('page, theme and scene checks')
-  await sceneChecks({ cdp, url, check, sleep, scratch: REVIEWS })
-
-  // ---------- 11. Lighthouse ----------
+  // ---------- 13. Lighthouse ----------
   if (!FAST) {
-    log(`lighthouse (${LH_RUNS} run(s) per preset)`)
-    R.lighthouse = await runLighthouse({ port: chrome.port, url, runs: LH_RUNS, log: (m) => console.log(m) })
-    if (R.lighthouse.skipped) check('lighthouse', 'lighthouse', 'warn', R.lighthouse.skipped)
+    log(`lighthouse (${LH_RUNS} runs each)`)
+    const lh = await runLighthouse({ port: chrome.port, url, runs: LH_RUNS, log: (m) => console.log(m) })
+    R.lighthouse = lh
+    if (lh.skipped) check('lighthouse', 'ran', false, lh.skipped)
     else {
-      if (R.lighthouse.retries) check('lighthouse', 'retried runs', 'warn', R.lighthouse.retries.join(' | '))
-      for (const [key, { median: m }] of Object.entries(R.lighthouse)) {
-        const t = key.startsWith('mobile') ? TARGETS.mobile : TARGETS.desktop
-        const misses = ['performance', 'accessibility', 'best-practices', 'seo'].filter((c) => m[c] < t[c]).map((c) => `${c} ${m[c]} < ${t[c]}`)
-        if (m.lcp > t.lcp) misses.push(`LCP ${Math.round(m.lcp)} ms > ${t.lcp}`)
-        if (m.tbt > t.tbt) misses.push(`TBT ${Math.round(m.tbt)} ms > ${t.tbt}`)
-        if (m.cls > t.cls) misses.push(`CLS ${m.cls.toFixed(3)} > ${t.cls}`)
-        check('lighthouse', key, misses.length ? 'fail' : 'pass', misses.join('; ') || `perf ${m.performance}, a11y ${m.accessibility}, bp ${m['best-practices']}, seo ${m.seo}, LCP ${Math.round(m.lcp)} ms, TBT ${Math.round(m.tbt)} ms, CLS ${m.cls.toFixed(3)}`)
-      }
       for (const form of ['mobile', 'desktop']) {
-        const full = R.lighthouse[`${form}-full`].median
-        const quiet = R.lighthouse[`${form}-quiet`].median
-        const worse = ['performance', 'accessibility', 'best-practices', 'seo'].filter((c) => quiet[c] < full[c])
-        check('lighthouse', `${form} quiet >= full`, worse.length ? 'fail' : 'pass', worse.map((c) => `${c} ${quiet[c]} < ${full[c]}`).join('; '))
+        const m = lh[form].median
+        const t = TARGETS[form]
+        const misses = []
+        for (const k of ['performance', 'accessibility', 'best-practices', 'seo']) if (m[k] < t[k]) misses.push(`${k} ${m[k]} < ${t[k]}`)
+        if (m.lcp > t.lcp) misses.push(`LCP ${Math.round(m.lcp)}ms > ${t.lcp}`)
+        if (m.tbt > t.tbt) misses.push(`TBT ${Math.round(m.tbt)}ms > ${t.tbt}`)
+        if (m.cls > t.cls) misses.push(`CLS ${m.cls} > ${t.cls}`)
+        check('lighthouse', form, !misses.length, misses.join(', ') || `perf ${m.performance}, a11y ${m.accessibility}, bp ${m['best-practices']}, seo ${m.seo}, FCP ${Math.round(m.fcp)}ms, LCP ${Math.round(m.lcp)}ms, TBT ${Math.round(m.tbt)}ms, CLS ${m.cls}`)
+        if (m.failedAudits.length) check('lighthouse', `${form} binary audits`, true, m.failedAudits.join(', '), 'warn')
       }
     }
   }
 } catch (e) {
-  check('qa', 'run', 'fail', e.stack?.split('\n').slice(0, 3).join(' ') || String(e))
+  check('qa', 'the run completed', false, e.stack?.split('\n').slice(0, 3).join(' | '))
+  exit = 1
 } finally {
   cdp.close()
   await chrome.kill()
   server.close()
 }
+finish(exit)
 
-// ---------- 12. repo hygiene and handoff ----------
-// In the branch, not on disk: git leaves an emptied folder behind (backend/ after v1 removed it).
-const tracked = (p) => spawnSync('git', ['ls-files', '--', p], { cwd: REPO }).stdout.toString().trim().length > 0
-const gone = ['frontend/public/audio', 'frontend/src/assets/pfp.JPG', 'frontend/src/assets/pfp123.jpg', 'backend', 'frontend/src/components/pages/Admin.jsx', 'frontend/src/components/pages/Review.jsx'].filter(tracked)
-check('repo', 'removed files', gone.length ? 'fail' : 'pass', gone.join(', ') || 'no audio, EXIF photos, backend, Admin or Review in the branch')
-const vercel = JSON.parse(readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'))
-const csp = vercel.headers.flatMap((h) => h.headers).find((h) => h.key === 'Content-Security-Policy')?.value || ''
-check('repo', 'vercel.json', !vercel.rewrites && vercel.headers.some((h) => h.source === '/assets/(.*)' && h.headers.some((x) => /immutable/.test(x.value))) && /sha256-/.test(csp) ? 'pass' : 'fail', `rewrites ${vercel.rewrites ? 'present' : 'none'}, CSP hash ${/sha256-/.test(csp) ? 'set' : 'missing'}`)
-const branch = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: REPO }).stdout.toString().trim()
-const bodies = spawnSync('git', ['log', 'master..HEAD', '--format=%B'], { cwd: REPO }).stdout.toString()
-const nCommits = Number(spawnSync('git', ['rev-list', '--count', 'master..HEAD'], { cwd: REPO }).stdout.toString().trim() || 0)
-const attributed = /co-authored-by|generated with|noreply@anthropic|\bclaude code\b/i.test(bodies)
-const upstream = spawnSync('git', ['rev-parse', '--abbrev-ref', '@{u}'], { cwd: REPO }).status === 0
-check('repo', 'commits', !attributed && !upstream ? 'pass' : 'fail', `branch ${branch}, ${nCommits} commits since master, attribution ${attributed ? 'FOUND' : 'none'}, upstream ${upstream ? 'set (pushed?)' : 'none'}`)
-const scratch = scratchDir()
-const du = spawnSync('du', ['-sk', scratch]).stdout.toString().split('\t')[0]
-const leftovers = existsSync(scratch) ? readdirSync(scratch).filter((d) => /^(qa|og)-\d+-\d+$/.test(d) && statSync(path.join(scratch, d)).isDirectory()) : []
-check('repo', 'scratch', Number(du) < 1024 * 1024 && !leftovers.length ? 'pass' : 'fail', `${(Number(du) / 1024).toFixed(0)} MB, leftover profiles ${leftovers.length}`)
-
-if (STRICT) for (const c of R.checks) if (c.status === 'pending') c.status = 'fail'
-R.finishedAt = new Date().toISOString()
-const { md } = writeReport(R, { REVIEWS, SHOTS, ROOT })
-const fails = R.checks.filter((c) => c.status === 'fail')
-const pend = R.checks.filter((c) => c.status === 'pending')
-log(`${R.checks.length} checks: ${R.checks.filter((c) => c.status === 'pass').length} pass, ${fails.length} fail, ${pend.length} pending, ${R.checks.filter((c) => c.status === 'warn').length} warn`)
-log(`report: ${md}`)
-exitCode = fails.length ? 1 : 0
-process.exit(exitCode)
+function finish(code) {
+  const failed = R.checks.filter((c) => c.status === 'fail')
+  R.finishedAt = new Date().toISOString()
+  R.summary = { total: R.checks.length, failed: failed.length, warned: R.checks.filter((c) => c.status === 'warn').length }
+  mkdirSync(OUT, { recursive: true })
+  writeFileSync(path.join(OUT, 'qa-report.json'), JSON.stringify(R, null, 2))
+  const md = [
+    `# QA, v6 Still Air`,
+    '',
+    `${R.finishedAt}: ${R.summary.total - failed.length} of ${R.summary.total} checks pass${R.summary.warned ? `, ${R.summary.warned} warning(s)` : ''}.`,
+    '',
+    '| Area | Check | Result | Detail |',
+    '|---|---|---|---|',
+    ...R.checks.map((c) => `| ${c.area} | ${c.id} | ${c.status} | ${String(c.detail).replace(/\|/g, '/').slice(0, 220)} |`),
+    '',
+    '## Measurements',
+    '',
+    '```json',
+    JSON.stringify(R.measurements, null, 2),
+    '```',
+  ].join('\n')
+  writeFileSync(path.join(OUT, 'qa-report.md'), md + '\n')
+  console.log(`qa: ${R.summary.total - failed.length}/${R.summary.total} checks passed; report and shots in ${OUT}`)
+  process.exit(code || (failed.length ? 1 : 0))
+}

@@ -1,6 +1,5 @@
 /*
-  Lighthouse (PLAN.md 7, 12 step 4). Mobile and desktop presets, full mode
-  and ?quiet=1 (the poster instead of the live scene), N runs each, median reported. Runs against the QA Chrome over
+  Lighthouse. Mobile and desktop presets, N runs each, median reported. Runs against the QA Chrome over
   its debugging port, so no second browser is launched.
 */
 
@@ -15,9 +14,8 @@ const METRICS = {
 }
 
 export const TARGETS = {
-  mobile: { performance: 90, accessibility: 100, 'best-practices': 100, seo: 100, lcp: 2500, tbt: 150, cls: 0.02 },
-  desktop: { performance: 99, accessibility: 100, 'best-practices': 100, seo: 100, lcp: 2500, tbt: 150, cls: 0.02 },
-  goals: { mobilePerformance: 95, mobileLcp: 1800, mobileFcp: 1200 },
+  mobile: { performance: 95, accessibility: 100, 'best-practices': 100, seo: 100, lcp: 2500, tbt: 150, cls: 0.02 },
+  desktop: { performance: 98, accessibility: 100, 'best-practices': 100, seo: 100, lcp: 1000, tbt: 150, cls: 0.02 },
 }
 
 const median = (xs) => {
@@ -41,8 +39,9 @@ export async function runLighthouse({ port, url, runs = 3, log = console.log }) 
   // them into a warning), so a page that really crashes the tab still shows up.
   const retries = []
   for (const form of ['mobile', 'desktop']) {
-    for (const variant of ['full', 'quiet']) {
-      const target = variant === 'quiet' ? `${url}/?quiet=1` : `${url}/`
+    {
+      const variant = 'full'
+      const target = `${url}/`
       const samples = []
       for (let i = 0; i < runs; i++) {
         const flags = { port, output: 'json', logLevel: 'error', onlyCategories: CATS }
@@ -70,7 +69,7 @@ export async function runLighthouse({ port, url, runs = 3, log = console.log }) 
       const m = {}
       for (const k of [...CATS, ...Object.keys(METRICS)]) m[k] = median(samples.map((s) => s[k]))
       m.failedAudits = [...new Set(samples.flatMap((s) => s.failedAudits))]
-      out[`${form}-${variant}`] = { median: m, samples }
+      out[form] = { median: m, samples }
     }
   }
   if (retries.length) Object.defineProperty(out, 'retries', { value: retries, enumerable: false })
